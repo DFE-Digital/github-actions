@@ -1,0 +1,14 @@
+##############################################################################
+# Export parameters to be used by Postgres tools actions
+##############################################################################
+
+.PHONY: postgres-tools-action-inputs
+postgres-tools-action-inputs: ## Print resource names for the PostgreSQL tools action
+	@set -eu; \
+	printf 'cluster_name=%s\n' "${CLUSTER_NAME}"; \
+	printf 'cluster_rg=%s\n' "${CLUSTER_RESOURCE_GROUP_NAME}"; \
+	printf 'namespace=%s\n' "${NAMESPACE}"; \
+	printf 'storage_account_name=%s\n' "${BACKUP_STORAGE_ACCOUNT_NAME}"; \
+	printf 'deployment_name=%s\n' "${DEPLOYMENT_NAME}"; \
+	printf 'db_tools_pod_name=%s\n' "${DB_TOOLS_POD_NAME}"; \
+	printf 'container_name=database-backup\n'
