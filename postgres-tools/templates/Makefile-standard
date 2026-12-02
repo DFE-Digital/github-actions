@@ -18,7 +18,6 @@ export POSTGRES_TOOLS_REF POSTGRES_TOOLS_REPOSITORY POSTGRES_TOOLS_CACHE_DIR POS
 # DB pod related tasks for backup and restore
 ##############################################################################
 
-DB_TOOLS_POD_NAME=apply-$(CONFIG)-postgres-db-tools-pod
 RESTORE_SAS_PERMISSIONS=r
 INTERACTIVE_SAS_PERMISSIONS=rl
 BACKUP_SAS_PERMISSIONS=cw
