@@ -48,6 +48,12 @@ inputs:
     description: Path to the terraform files
     required: false
     default: 'terraform/application'
+  tfvars-file:
+    description: Path to environment tfvars.json file
+    required: false
+  service-name:
+    description: Service name used to detect maintenance mode
+    required: false
   teams-webhook-url:
     description: Valid webhook for the destination teams channel
     required: false
@@ -79,8 +85,8 @@ runs:
         terraform_version: ${{ env.TERRAFORM_VERSION }}
         terraform_wrapper: false
 
-    - uses: azure/login@v3
-      if: ${{ inputs.db-seed == 'true' }}
+    - name: Azure Login
+      uses: azure/login@v3
       with:
         creds: ${{ inputs.azure-credentials }}
         client-id: ${{ inputs.azure-client-id }}
@@ -99,6 +105,68 @@ runs:
         azure-client-id: ${{ inputs.azure-client-id }}
         azure-tenant-id: ${{ inputs.azure-tenant-id }}
         azure-subscription-id: ${{ inputs.azure-subscription-id }}
+    
+    - name: Detect maintenance mode
+      if: ${{ inputs.service-name != '' && inputs.tfvars-file != '' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        if [ ! -f "${{ inputs.tfvars-file }}" ]; then
+          echo "No tfvars file found at ${{ inputs.tfvars-file }}"
+          echo "TF_VAR_send_traffic_to_maintenance_page=false" >> $GITHUB_ENV
+          echo "Skipping maintenance detection"
+          exit 0
+        fi
+
+        CLUSTER=$(jq -r '.cluster' "${{ inputs.tfvars-file }}")
+        NAMESPACE=$(jq -r '.namespace' "${{ inputs.tfvars-file }}")
+
+        echo "Cluster: $CLUSTER"
+        echo "Namespace: $NAMESPACE"
+
+        case "$CLUSTER" in
+          production)
+            CLUSTER_NAME="s189p01-tsc-production-aks"
+            CLUSTER_RESOURCE_GROUP="s189p01-tsc-pd-rg"
+            ;;
+          test)
+            CLUSTER_NAME="s189t01-tsc-test-aks"
+            CLUSTER_RESOURCE_GROUP="s189t01-tsc-ts-rg"
+            ;;
+          platform-test)
+            CLUSTER_NAME="s189t01-tsc-platform-test-aks"
+            CLUSTER_RESOURCE_GROUP="s189t01-tsc-pt-rg"
+            ;;
+          *)
+            echo "Unknown cluster '$CLUSTER'. Skipping maintenance detection."
+            echo "TF_VAR_send_traffic_to_maintenance_page=false" >> $GITHUB_ENV
+            exit 0
+            ;;
+        esac
+
+        az aks get-credentials \
+          --overwrite-existing \
+          --resource-group "$CLUSTER_RESOURCE_GROUP" \
+          --name "$CLUSTER_NAME"
+
+        kubelogin convert-kubeconfig -l azurecli
+
+        MAINTENANCE_MODE=false
+
+        if kubectl get ingress \
+          -n "$NAMESPACE" \
+          -o json \
+          | jq -r '.items[].spec.rules[].http.paths[].backend.service.name' \
+          | grep -q "^${{ inputs.service-name }}-maintenance$"
+        then
+          MAINTENANCE_MODE=true
+        fi
+
+        echo "Maintenance mode detected: $MAINTENANCE_MODE"
+
+        echo "MAINTENANCE_MODE=$MAINTENANCE_MODE" >> $GITHUB_ENV
+        echo "TF_VAR_send_traffic_to_maintenance_page=$MAINTENANCE_MODE" >> $GITHUB_ENV
 
     - name: Terraform apply
       shell: bash
@@ -126,7 +194,7 @@ runs:
         echo "ENVIRONMENT_URL=${first_url}" >> $GITHUB_OUTPUT
 
     - name: Run healthcheck
-      if: ${{ inputs.healthcheck != '' }}
+      if: ${{ inputs.healthcheck != '' && env.MAINTENANCE_MODE != 'true' }}
       shell: bash
       run: |
         external_urls=$(terraform -chdir=${{ inputs.terraform-base }} output -json external_urls | jq -r '.[]')
@@ -156,7 +224,7 @@ runs:
 
     - name: Run smoke test
       shell: bash
-      if: ${{ inputs.smoke-test == 'true' }}
+      if: ${{ inputs.smoke-test == 'true' && env.MAINTENANCE_MODE != 'true' }}
       env:
         PR_NUMBER: ${{ inputs.pr-number }}
       run: |
