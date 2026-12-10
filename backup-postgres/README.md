@@ -16,7 +16,7 @@ Federated credentials must be set up to allow the action to authenticate to Azur
 - `azure-client-id`: Azure service principal or managed identity client ID when using OIDC
 - `azure-subscription-id`: Azure service principal or managed identity subscription ID when using OIDC
 - `azure-tenant-id`: Azure service principal or managed identity tenant ID when using OIDC
-- `backup-file`: Name of the backup file. The file will be compressed and the .gz extension added to this name. (Required)
+- `backup-file`: Name of the backup file. Letters, digits, '.', '_' and '-' only. The .gz extension is added to this name. (Required)
 - `teams-webhook-url`: A valid webhook URL for the destination Teams channel (Optional)
 - `db-server-name` : Alternate database server (Optional)
 - `exclude-tables`: A string of table names to exclude data from while preserving their schema. Use for creating sanitized backups. (Optional, defaults to '')
