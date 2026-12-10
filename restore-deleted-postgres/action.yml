@@ -50,8 +50,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        case ${{ inputs.cluster }} in
+        case "$CLUSTER" in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-test-aks" >> $GITHUB_ENV
@@ -81,11 +83,17 @@ runs:
 
     - name: Get vnet id
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        DB_VNET: ${{ env.db_vnet }}
+        DB_SUBNET: ${{ env.db_subnet }}
+        DB_DNS_RG: ${{ env.db_dns_rg }}
+        DB_DNS_ZONE: ${{ env.db_dns_zone }}
       run: |
-        SNET_ID=$(az network vnet subnet list --resource-group ${{ env.cluster_rg }} --vnet-name ${{ env.db_vnet }} --query "[?name=='${{ env.db_subnet }}'].id" -o tsv)
+        SNET_ID=$(az network vnet subnet list --resource-group "$CLUSTER_RG" --vnet-name "$DB_VNET" --query "[?name=='$DB_SUBNET'].id" -o tsv)
         echo "::add-mask::$SNET_ID"
         echo "SNET_ID=$SNET_ID" >> $GITHUB_ENV
-        DNS_ID=$(az network private-dns zone list --resource-group ${{ env.db_dns_rg }} --query "[?name=='${{ env.db_dns_zone }}'].id" -o tsv)
+        DNS_ID=$(az network private-dns zone list --resource-group "$DB_DNS_RG" --query "[?name=='$DB_DNS_ZONE'].id" -o tsv)
         echo "::add-mask::$DNS_ID"
         echo "DNS_ID=$DNS_ID" >> $GITHUB_ENV
 
@@ -108,9 +116,9 @@ runs:
     - name: Restore deleted postgres database
       shell: bash
       run: |
-        echo "AZURE_SUBSCRIPTION_ID=${{ env.AZURE_SUBSCRIPTION_ID }}"
-        echo "AZURE_RESOURCE_GROUP=${{ env.AZURE_RESOURCE_GROUP }}"
-        echo "API_VERSION=${{ env.API_VERSION }}"
+        echo "AZURE_SUBSCRIPTION_ID=$AZURE_SUBSCRIPTION_ID"
+        echo "AZURE_RESOURCE_GROUP=$AZURE_RESOURCE_GROUP"
+        echo "API_VERSION=$API_VERSION"
         SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID}"
         RESOURCE_GROUP="${AZURE_RESOURCE_GROUP}"
         API_VERSION="${API_VERSION}"
@@ -118,7 +126,7 @@ runs:
         DELETED_POSTGRES_DB_SERVER="${DELETED_POSTGRES_DB_SERVER}"
         RESTORE_TIME="${RESTORE_TIME}"
         curl -X PUT \
-          -H "Authorization: Bearer ${{ steps.get_token.outputs.access_token }}" \
+          -H "Authorization: Bearer $ACCESS_TOKEN" \
           -H "Content-Type: application/json" \
           -d '{
             "location": "'${REGION}'",
@@ -137,6 +145,7 @@ runs:
         AZURE_SUBSCRIPTION_ID: ${{ inputs.azure-subscription-id }}
         AZURE_RESOURCE_GROUP: ${{ inputs.resource-group }}
         DELETED_POSTGRES_DB_SERVER: ${{ inputs.deleted-server }}
+        ACCESS_TOKEN: ${{ steps.get_token.outputs.access_token }}
         API_VERSION: "2024-08-01"
         REGION: "uksouth" 
         RESTORE_TIME: ${{ inputs.restore-time }}

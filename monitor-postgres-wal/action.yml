@@ -40,9 +40,12 @@ runs:
     - name: Set Environment variables
       id: set_env_var
       shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        TF_VARS_PATH: ${{ inputs.tf-vars-path }}
       run: |
-        source global_config/${{ inputs.environment }}.sh
-        tf_vars_file=${{ inputs.tf-vars-path }}/${{ inputs.environment }}.tfvars.json
+        source "global_config/$ENVIRONMENT.sh"
+        tf_vars_file="$TF_VARS_PATH/$ENVIRONMENT.tfvars.json"
         echo "CLUSTER=$(jq -r '.cluster' ${tf_vars_file})" >> $GITHUB_ENV
         echo "NAMESPACE=$(jq -r '.namespace' ${tf_vars_file})" >> $GITHUB_ENV
         echo "WAL_THRESHOLD=$(jq -r '.wal_threshold' ${tf_vars_file})" >> $GITHUB_ENV
@@ -71,8 +74,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ env.CLUSTER }}
       run: |
-        case ${{ env.CLUSTER }} in
+        case "$CLUSTER" in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-test-aks" >> $GITHUB_ENV
@@ -88,8 +93,11 @@ runs:
 
     - name: K8 setup
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        CLUSTER_NAME: ${{ env.cluster_name }}
       run: |
-        az aks get-credentials --overwrite-existing -g ${{ env.cluster_rg }} -n ${{ env.cluster_name }}
+        az aks get-credentials --overwrite-existing -g "$CLUSTER_RG" -n "$CLUSTER_NAME"
         kubelogin convert-kubeconfig -l $AAD_LOGIN_METHOD
         # install konduit
         curl -s https://raw.githubusercontent.com/DFE-Digital/teacher-services-cloud/main/scripts/konduit.sh -o ./konduit.sh
@@ -97,6 +105,10 @@ runs:
 
     - name: Check wal log size
       shell: bash
+      env:
+        NAMESPACE: ${{ env.NAMESPACE }}
+        APP_NAME: ${{ inputs.app-name }}
+        WAL_THRESHOLD: ${{ env.WAL_THRESHOLD }}
       run: |
         # The konduit tunnel (kubectl exec + port-forward through the AKS API server)
         # intermittently drops, giving "Connection refused" or "server closed the
@@ -106,7 +118,7 @@ runs:
         run_query() {
           local query="$1" attempt out
           for attempt in $(seq 1 ${MAX_ATTEMPTS}); do
-            if out=$(./konduit.sh -n ${{ env.NAMESPACE }} -t 300 -q -x ${{ inputs.app-name }} -- psql -qtAXc "${query}"); then
+            if out=$(./konduit.sh -n "$NAMESPACE" -t 300 -q -x "$APP_NAME" -- psql -qtAXc "${query}"); then
               echo "${out}"
               return 0
             fi
@@ -130,10 +142,10 @@ runs:
           WAL_USED=$(run_query "SELECT COALESCE(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), 0) FROM pg_replication_slots WHERE slot_name = '${SLOT_NAME}';")
           if [[ ${WAL_USED} =~ ^[0-9]+$ ]]; then
             echo "WAL_USED=${WAL_USED}"
-            echo "WAL_THRESHOLD=${{ env.WAL_THRESHOLD }}"
-            if [[ ${WAL_USED} -gt ${{ env.WAL_THRESHOLD }} ]]; then
+            echo "WAL_THRESHOLD=$WAL_THRESHOLD"
+            if [[ ${WAL_USED} -gt "$WAL_THRESHOLD" ]]; then
               echo "Removing replication slot"
-              ./konduit.sh -n ${{ env.NAMESPACE }} -t 300 -q -x -i bin/stop-replication.psql ${{ inputs.app-name }} -- psql
+              ./konduit.sh -n "$NAMESPACE" -t 300 -q -x -i bin/stop-replication.psql "$APP_NAME" -- psql
               echo "REMOVED_SLOT=true" >> $GITHUB_ENV
             else
               echo "WAL_USED below WAL_THRESHOLD"

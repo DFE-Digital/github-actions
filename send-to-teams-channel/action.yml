@@ -44,20 +44,26 @@ runs:
     - name: Set environment variables (push)
       if: github.event_name == 'push'
       shell: bash
+      env:
+        GITHUB_SHA_VALUE: ${{ github.sha }}
+        GHREPO: ${{ inputs.ghrepo }}
       run: |
         GIT_BRANCH=${GITHUB_REF##*/}
         echo "BRANCH_TAG=$GIT_BRANCH" >> $GITHUB_ENV # GIT_BRANCH will be main for refs/heads/main
-        echo "IMAGE_TAG=${{ github.sha }}" >> $GITHUB_ENV
-        echo "GITHUB_REPO=${{ inputs.ghrepo }}" >> $GITHUB_ENV
+        echo "IMAGE_TAG=$GITHUB_SHA_VALUE" >> $GITHUB_ENV
+        echo "GITHUB_REPO=$GHREPO" >> $GITHUB_ENV
 
     - name: Set environment variables (pull_request)
       if: github.event_name == 'pull_request'
       shell: bash
+      env:
+        PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        GHREPO: ${{ inputs.ghrepo }}
       run: |
         GIT_BRANCH=${GITHUB_HEAD_REF##*/}
         echo "BRANCH_TAG=$GIT_BRANCH" >> $GITHUB_ENV
-        echo "IMAGE_TAG=${{ github.event.pull_request.head.sha }}" >> $GITHUB_ENV
-        echo "GITHUB_REPO=${{ inputs.ghrepo }}" >> $GITHUB_ENV
+        echo "IMAGE_TAG=$PULL_REQUEST_HEAD_SHA" >> $GITHUB_ENV
+        echo "GITHUB_REPO=$GHREPO" >> $GITHUB_ENV
 
     - name: Set environment variables (default event)
       if: github.event_name != 'push' && github.event_name != 'pull_request'
@@ -77,16 +83,22 @@ runs:
 
     - name: Set short tag
       shell: bash
+      env:
+        IMAGE_TAG: ${{ env.IMAGE_TAG }}
       run: |
-        echo "SHORT_TAG=$(echo ${{ env.IMAGE_TAG }} | cut -c -7)" >> $GITHUB_ENV
+        echo "SHORT_TAG=$(echo "$IMAGE_TAG" | cut -c -7)" >> $GITHUB_ENV
 
     - name: Truncate oversized message
       shell: bash
       env:
         MAX_CHARS: ${{ inputs.max-message-length }}
+        MESSAGE_INPUT: ${{ inputs.message }}
+        GITHUB_SERVER_URL_VALUE: ${{ github.server_url }}
+        GITHUB_REPOSITORY_VALUE: ${{ github.repository }}
+        GITHUB_RUN_ID_VALUE: ${{ github.run_id }}
       run: |
-        MESSAGE=$(cat <<'EOF'
-        ${{ inputs.message }}
+        MESSAGE=$(cat <<EOF
+        $MESSAGE_INPUT
         EOF
         )
 
@@ -99,7 +111,7 @@ runs:
           MESSAGE="${MESSAGE:0:$MAX_CHARS}...
 
         Message truncated. See the workflow run for the full output:
-        ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        $GITHUB_SERVER_URL_VALUE/$GITHUB_REPOSITORY_VALUE/actions/runs/$GITHUB_RUN_ID_VALUE"
 
           echo "Teams message truncated from $CURRENT_CHARS chars to $MAX_CHARS chars"
         fi
@@ -113,26 +125,32 @@ runs:
     - name: Send minimal notification to teams
       shell: bash
       if: inputs.minimal == 'true'
+      env:
+        TEAMS_WEBHOOK_URL: ${{ inputs.teams-webhook-url }}
+        STATUS: ${{ inputs.status }}
+        TITLE: ${{ inputs.title }}
+        SERVICE: ${{ inputs.service }}
+        TEAMS_MESSAGE: ${{ env.TEAMS_MESSAGE }}
       run: |
-        curl -sS -X POST -H "Content-Type: application/json" --data-binary @- "${{ inputs.teams-webhook-url }}" <<'JSON'
+        curl -sS -X POST -H "Content-Type: application/json" --data-binary @- "$TEAMS_WEBHOOK_URL" <<JSON
         {
           "type": "message",
           "attachments": [
             {
               "contentType": "application/vnd.microsoft.card.adaptive",
               "content": {
-                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "\$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "msteams": { "width": "full" },
                 "type": "AdaptiveCard",
                 "version": "1.5",
                 "body": [
-                  { "type": "Container", "style": "${{ inputs.status }}", "bleed": true, "spacing": "none", "items": [
+                  { "type": "Container", "style": "$STATUS", "bleed": true, "spacing": "none", "items": [
                     { "type": "ColumnSet", "columns": [
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.title }}", "color": "${{ inputs.status }}", "horizontalAlignment": "left", "size": "large" } ] },
+                        { "type": "TextBlock", "text": "$TITLE", "color": "$STATUS", "horizontalAlignment": "left", "size": "large" } ] },
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.service }}", "color": "${{ inputs.status }}", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
-                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "${{ env.TEAMS_MESSAGE }}" } ] } ]
+                        { "type": "TextBlock", "text": "$SERVICE", "color": "$STATUS", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
+                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "$TEAMS_MESSAGE" } ] } ]
                   }
                 ]
               }
@@ -144,41 +162,56 @@ runs:
     - name: Send full notification to teams
       shell: bash
       if: ( inputs.minimal != 'true' && env.GITHUB_REPO != 'false' )
+      env:
+        TEAMS_WEBHOOK_URL: ${{ inputs.teams-webhook-url }}
+        STATUS: ${{ inputs.status }}
+        TITLE: ${{ inputs.title }}
+        SERVICE: ${{ inputs.service }}
+        GITHUB_EVENT_NAME_VALUE: ${{ github.event_name }}
+        GITHUB_REF_VALUE: ${{ github.ref }}
+        GITHUB_SERVER_URL_VALUE: ${{ github.server_url }}
+        GITHUB_REPOSITORY_VALUE: ${{ github.repository }}
+        GITHUB_RUN_ID_VALUE: ${{ github.run_id }}
+        GITHUB_ACTOR_VALUE: ${{ github.actor }}
+        SHORT_TAG: ${{ env.SHORT_TAG }}
+        IMAGE_TAG: ${{ env.IMAGE_TAG }}
+        BRANCH_TAG: ${{ env.BRANCH_TAG }}
+        TEAMS_MESSAGE: ${{ env.TEAMS_MESSAGE }}
       run: |
-        curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "${{ inputs.teams-webhook-url }}" <<'JSON'
+        curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$TEAMS_WEBHOOK_URL" <<JSON
         {
           "type": "message",
           "attachments": [
             {
               "contentType": "application/vnd.microsoft.card.adaptive",
               "content": {
-                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "\$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "msteams": { "width": "full" },
                 "type": "AdaptiveCard",
                 "version": "1.5",
                 "body": [
-                  { "type": "Container", "style": "${{ inputs.status }}", "bleed": true, "spacing": "none", "items": [
+                  { "type": "Container", "style": "$STATUS", "bleed": true, "spacing": "none", "items": [
                     { "type": "ColumnSet", "columns": [
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.title }}", "color": "${{ inputs.status }}", "horizontalAlignment": "left", "size": "large" } ] },
+                        { "type": "TextBlock", "text": "$TITLE", "color": "$STATUS", "horizontalAlignment": "left", "size": "large" } ] },
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.service }}", "color": "${{ inputs.status }}", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
+                        { "type": "TextBlock", "text": "$SERVICE", "color": "$STATUS", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
                       { "type": "RichTextBlock", "inlines": [
-                        { "type": "TextRun", "text": "${{ github.event_name }}", "weight": "bolder" },
+                        { "type": "TextRun", "text": "$GITHUB_EVENT_NAME_VALUE", "weight": "bolder" },
                         { "type": "TextRun", "text": " event on ", "weight": "lighter" },
-                        { "type": "TextRun", "text": "${{ github.ref }}", "weight": "bolder" } ] },
+                        { "type": "TextRun", "text": "$GITHUB_REF_VALUE", "weight": "bolder" } ] },
                     { "type": "ColumnSet", "columns": [
                       { "type": "Column", "items": [
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "Workflow Run", "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" } ] },
+                          { "type": "Action.OpenUrl", "title": "Workflow Run", "url": "$GITHUB_SERVER_URL_VALUE/$GITHUB_REPOSITORY_VALUE/actions/runs/$GITHUB_RUN_ID_VALUE" } ] },
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "${{ env.SHORT_TAG }}", "url": "${{ github.server_url }}/${{ github.repository }}/commit/${{ env.IMAGE_TAG }}" } ] } ] },
+                          { "type": "Action.OpenUrl", "title": "$SHORT_TAG", "url": "$GITHUB_SERVER_URL_VALUE/$GITHUB_REPOSITORY_VALUE/commit/$IMAGE_TAG" } ] } ] },
                       { "type": "Column", "items": [
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "${{ github.actor }}", "url": "https://github.com/${{ github.actor }}" } ] },
+                          { "type": "Action.OpenUrl", "title": "$GITHUB_ACTOR_VALUE", "url": "https://github.com/$GITHUB_ACTOR_VALUE" } ] },
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "${{ env.BRANCH_TAG }}", "url": "${{ github.server_url }}/${{ github.repository }}/tree/${{ env.BRANCH_TAG }}" } ] } ] } ] },
-                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "${{ env.TEAMS_MESSAGE }}" } ] } ]
+                          { "type": "Action.OpenUrl", "title": "$BRANCH_TAG", "url": "$GITHUB_SERVER_URL_VALUE/$GITHUB_REPOSITORY_VALUE/tree/$BRANCH_TAG" } ] } ] } ] },
+                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "$TEAMS_MESSAGE" } ] } ]
                   }
                 ]
               }
@@ -190,37 +223,49 @@ runs:
     - name: Send workflow notification to teams
       shell: bash
       if: ( inputs.minimal != 'true' && env.GITHUB_REPO == 'false' )
+      env:
+        TEAMS_WEBHOOK_URL: ${{ inputs.teams-webhook-url }}
+        STATUS: ${{ inputs.status }}
+        TITLE: ${{ inputs.title }}
+        SERVICE: ${{ inputs.service }}
+        GITHUB_EVENT_NAME_VALUE: ${{ github.event_name }}
+        GITHUB_REF_VALUE: ${{ github.ref }}
+        GITHUB_SERVER_URL_VALUE: ${{ github.server_url }}
+        GITHUB_REPOSITORY_VALUE: ${{ github.repository }}
+        GITHUB_RUN_ID_VALUE: ${{ github.run_id }}
+        GITHUB_ACTOR_VALUE: ${{ github.actor }}
+        TEAMS_MESSAGE: ${{ env.TEAMS_MESSAGE }}
       run: |
-        curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "${{ inputs.teams-webhook-url }}" <<'JSON'
+        curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$TEAMS_WEBHOOK_URL" <<JSON
         {
           "type": "message",
           "attachments": [
             {
               "contentType": "application/vnd.microsoft.card.adaptive",
               "content": {
-                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "\$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "msteams": { "width": "full" },
                 "type": "AdaptiveCard",
                 "version": "1.5",
                 "body": [
-                  { "type": "Container", "style": "${{ inputs.status }}", "bleed": true, "spacing": "none", "items": [
+                  { "type": "Container", "style": "$STATUS", "bleed": true, "spacing": "none", "items": [
                     { "type": "ColumnSet", "columns": [
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.title }}", "color": "${{ inputs.status }}", "horizontalAlignment": "left", "size": "large" } ] },
+                        { "type": "TextBlock", "text": "$TITLE", "color": "$STATUS", "horizontalAlignment": "left", "size": "large" } ] },
                       { "type": "Column", "items": [
-                        { "type": "TextBlock", "text": "${{ inputs.service }}", "color": "${{ inputs.status }}", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
+                        { "type": "TextBlock", "text": "$SERVICE", "color": "$STATUS", "size": "large", "horizontalAlignment": "right", "spacing": "large" } ] } ] },
                       { "type": "RichTextBlock", "inlines": [
-                        { "type": "TextRun", "text": "${{ github.event_name }}", "weight": "bolder" },
+                        { "type": "TextRun", "text": "$GITHUB_EVENT_NAME_VALUE", "weight": "bolder" },
                         { "type": "TextRun", "text": " event on ", "weight": "lighter" },
-                        { "type": "TextRun", "text": "${{ github.ref }}", "weight": "bolder" } ] },
+                        { "type": "TextRun", "text": "$GITHUB_REF_VALUE", "weight": "bolder" } ] },
                     { "type": "ColumnSet", "columns": [
                       { "type": "Column", "items": [
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "Workflow Run", "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" } ] } ] },
+                          { "type": "Action.OpenUrl", "title": "Workflow Run", "url": "$GITHUB_SERVER_URL_VALUE/$GITHUB_REPOSITORY_VALUE/actions/runs/$GITHUB_RUN_ID_VALUE" } ] } ] },
                       { "type": "Column", "items": [
                         { "type": "ActionSet", "actions": [
-                          { "type": "Action.OpenUrl", "title": "${{ github.actor }}", "url": "https://github.com/${{ github.actor }}" } ] } ] } ] },
-                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "${{ env.TEAMS_MESSAGE }}" } ] } ]
+                          { "type": "Action.OpenUrl", "title": "$GITHUB_ACTOR_VALUE", "url": "https://github.com/$GITHUB_ACTOR_VALUE" } ] } ] } ] },
+                    { "type": "RichTextBlock", "separator": "true", "inlines": [ { "type": "TextRun", "text": "$TEAMS_MESSAGE" } ] } ]
                   }
                 ]
               }

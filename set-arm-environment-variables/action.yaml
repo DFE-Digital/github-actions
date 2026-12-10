@@ -38,8 +38,10 @@ runs:
     - name: Extract and set environment variables - Service principal secret
       if: inputs.azure-credentials != ''
       shell: pwsh
+      env:
+        AZURE_CREDENTIALS: ${{ inputs.azure-credentials }}
       run: |
-        $AZURE_CREDENTIALS_JSON = '${{ inputs.azure-credentials }}'
+        $AZURE_CREDENTIALS_JSON = "$env:AZURE_CREDENTIALS"
 
         $ARM_CLIENT_ID = ( $AZURE_CREDENTIALS_JSON | ConvertFrom-Json ).clientId
         Write-Output "::add-mask::$ARM_CLIENT_ID"
@@ -60,16 +62,20 @@ runs:
     - name: Extract and set environment variables - OIDC
       if: inputs.azure-client-id != '' && inputs.azure-subscription-id != '' && inputs.azure-tenant-id != ''
       shell: pwsh
+      env:
+        AZURE_CLIENT_ID: ${{ inputs.azure-client-id }}
+        AZURE_SUBSCRIPTION_ID: ${{ inputs.azure-subscription-id }}
+        AZURE_TENANT_ID: ${{ inputs.azure-tenant-id }}
       run: |
-        $ARM_CLIENT_ID = '${{ inputs.azure-client-id }}'
+        $ARM_CLIENT_ID = "$env:AZURE_CLIENT_ID"
         Write-Output "::add-mask::$ARM_CLIENT_ID"
         "ARM_CLIENT_ID=$ARM_CLIENT_ID" >> $env:GITHUB_ENV
 
-        $ARM_SUBSCRIPTION_ID = '${{ inputs.azure-subscription-id }}'
+        $ARM_SUBSCRIPTION_ID = "$env:AZURE_SUBSCRIPTION_ID"
         Write-Output "::add-mask::$ARM_SUBSCRIPTION_ID"
         "ARM_SUBSCRIPTION_ID=$ARM_SUBSCRIPTION_ID" >> $env:GITHUB_ENV
 
-        $ARM_TENANT_ID = '${{ inputs.azure-tenant-id }}'
+        $ARM_TENANT_ID = "$env:AZURE_TENANT_ID"
         Write-Output "::add-mask::$ARM_TENANT_ID"
         "ARM_TENANT_ID=$ARM_TENANT_ID" >> $env:GITHUB_ENV
 

@@ -91,8 +91,11 @@ jobs:
 
       - name: Check repo visibility (GHAS currently not procured)
         id: check-visibility
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
         run: |
-          status_code=$(curl -s -o /dev/null -w "%{http_code}" https://github.com/${{ github.repository_owner }}/${{ github.event.repository.name }})
+          status_code=$(curl -s -o /dev/null -w "%{http_code}" "https://github.com/$REPOSITORY_OWNER/$REPOSITORY_NAME")
           if [ $status_code -eq 200 ];
           then
             echo $status_code
@@ -130,8 +133,11 @@ jobs:
       - name: Name sarif outputs
         id: name-sarifs
         # Naming convention to create unique IDs to avoid clashes with matrices = 'JOBID_JOBNUMBER_semgrep'. Additional _semgrep to allow us to identify artifacts we want to review.
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          echo report_name=${{ github.run_id }}_${{ github.run_number }}_semgrep >> "$GITHUB_OUTPUT"
+          echo report_name="${RUN_ID}_${RUN_NUMBER}_semgrep" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:  
@@ -200,11 +206,16 @@ jobs:
         if: ${{ inputs.dotnet_clean == true }}
 
       - name: Build dotnet solution
-        run: dotnet build ${{ matrix.location }}
+        env:
+          PROJECT_LOCATION: ${{ matrix.location }}
+        run: dotnet build "$PROJECT_LOCATION"
         if: ${{ inputs.language == 'csharp' && inputs.dotnet_build_params == ''}}
       
       - name: Build dotnet solution with params
-        run: dotnet build ${{ matrix.location }} ${{ inputs.dotnet_build_params }}
+        env:
+          PROJECT_LOCATION: ${{ matrix.location }}
+          DOTNET_BUILD_PARAMS: ${{ inputs.dotnet_build_params }}
+        run: dotnet build "$PROJECT_LOCATION" $DOTNET_BUILD_PARAMS
         if: ${{ inputs.language == 'csharp' && inputs.dotnet_build_params != '' }}
 
       - name: Perform CodeQL Analysis

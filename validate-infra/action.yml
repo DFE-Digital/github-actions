@@ -113,18 +113,19 @@ runs:
 
     - name: Set environment variables
       shell: bash
+      env:
+        SHA_TYPE: ${{ inputs.sha-type }}
+        IMAGE_PREFIX: ${{ inputs.image-prefix }}
+        SERVICE_NAME: ${{ inputs.service-name }}
+        DOCKER_REPO: ${{ inputs.docker-repo }}
+        WORKER_IMAGE_SUFFIX: ${{ inputs.worker-image-suffix }}
+        EVENT_NAME: ${{ github.event_name }}
       run: |
         # Construct the service specific commit SHA
-        # Convert GitHub variables to bash variables for clarity
-        SHA_TYPE="${{ inputs.sha-type }}"
-        IMAGE_PREFIX="${{ inputs.image-prefix }}"
-        SERVICE_NAME="${{ inputs.service-name }}"
-        USE_DOCKER_REPO="${{ inputs.docker-repo }}"
-        WORKER_IMAGE_SUFFIX="${{ inputs.worker-image-suffix }}"
         echo "sha-type            = $SHA_TYPE"
         echo "image-prefix        = $IMAGE_PREFIX"
         echo "service-name        = $SERVICE_NAME"
-        echo "docker-repo         = $USE_DOCKER_REPO"
+        echo "docker-repo         = $DOCKER_REPO"
         echo "worker-image-suffix = $WORKER_IMAGE_SUFFIX"
 
         # Generate SHA
@@ -138,7 +139,7 @@ runs:
         VALUE="${IMAGE_PREFIX}${SHA}"
 
         # Optionally wrap as full image
-        if [[ "$USE_DOCKER_REPO" != "false" && -n "$SERVICE_NAME" ]]; then
+        if [[ "$DOCKER_REPO" != "false" && -n "$SERVICE_NAME" ]]; then
           VALUE="ghcr.io/dfe-digital/${SERVICE_NAME}:${VALUE}"
         fi
 
@@ -147,7 +148,7 @@ runs:
         echo "IMAGE_TAG=$VALUE" >> $GITHUB_ENV
         echo "DOCKER_IMAGE=$VALUE" >> $GITHUB_ENV
         echo "DOCKER_IMAGE_TAG=$VALUE" >> $GITHUB_ENV
-        echo "GITHUB_EVENT_NAME=${{ github.event_name }}" >> $GITHUB_ENV
+        echo "GITHUB_EVENT_NAME=$EVENT_NAME" >> $GITHUB_ENV
         echo "tag=$VALUE" >> $GITHUB_ENV
         echo "TF_VAR_docker_image=$VALUE" >> $GITHUB_ENV
         # Optionally add worker image suffix
@@ -184,8 +185,11 @@ runs:
     - name: Set Environment variables
       id: set_env_var
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
+        TERRAFORM_VERSION_FILE: ${{ inputs.terraform-version-file }}
       run: |
-        terraform_version=$(awk '/{/{f=/^terraform/;next}f' ${{ inputs.terraform-base }}/${{ inputs.terraform-version-file }} | grep -o [0-9\.]*)
+        terraform_version=$(awk '/{/{f=/^terraform/;next}f' "$TERRAFORM_BASE/$TERRAFORM_VERSION_FILE" | grep -o [0-9\.]*)
         echo "TERRAFORM_VERSION=$terraform_version" >> $GITHUB_ENV
 
     - name: Use Terraform ${{ env.TERRAFORM_VERSION }}
@@ -214,12 +218,15 @@ runs:
       if: ${{ inputs.validation-plan == 'aks-infra' }}
       id: cluster_plan
       shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        CONFIRM_PRODUCTION: ${{ inputs.confirm-production }}
       run: |
         set +e  # Don't exit on non-zero return codes
 
-        echo "::group::Running terraform plan for AKS cluster (${{ inputs.environment }})"
-        CONFIRM_PRODUCTION=${{ inputs.confirm-production }} \
-        DETAILED_EXITCODE=-detailed-exitcode make ci ${{ inputs.environment }} terraform-plan
+        echo "::group::Running terraform plan for AKS cluster ($ENVIRONMENT)"
+        CONFIRM_PRODUCTION="$CONFIRM_PRODUCTION" \
+        DETAILED_EXITCODE=-detailed-exitcode make ci "$ENVIRONMENT" terraform-plan
         EXIT_CODE=$?
         echo "::endgroup::"
 
@@ -239,7 +246,7 @@ runs:
         elif [ $EXIT_CODE -eq 2 ]; then
           echo "AKS cluster infrastructure drift detected!"
           echo "drift_detected=true" >> $GITHUB_OUTPUT
-          echo "::warning::AKS cluster infrastructure drift detected in ${{ inputs.environment }} environment"
+          echo "::warning::AKS cluster infrastructure drift detected in $ENVIRONMENT environment"
         else
           echo "Unexpected exit code: $EXIT_CODE"
           echo "drift_detected=unknown" >> $GITHUB_OUTPUT
@@ -250,11 +257,13 @@ runs:
       if: ${{ inputs.environment == 'production' && inputs.validation-plan == 'domains-env' }}
       id: domains_env_plan
       shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
       run: |
         set +e  # Don't exit on non-zero return codes
 
-        echo "::group::Running terraform plan for domains environment (${{ inputs.environment }})"
-        DETAILED_EXITCODE=-detailed-exitcode make ci ${{ inputs.environment }} domains-plan
+        echo "::group::Running terraform plan for domains environment ($ENVIRONMENT)"
+        DETAILED_EXITCODE=-detailed-exitcode make ci "$ENVIRONMENT" domains-plan
         EXIT_CODE=$?
         echo "::endgroup::"
 
@@ -268,7 +277,7 @@ runs:
         elif [ $EXIT_CODE -eq 2 ]; then
           echo "Domains environment infrastructure drift detected!"
           echo "drift_detected=true" >> $GITHUB_OUTPUT
-          echo "::warning::Domains environment infrastructure drift detected in ${{ inputs.environment }} environment"
+          echo "::warning::Domains environment infrastructure drift detected in $ENVIRONMENT environment"
         else
           echo "Unexpected exit code: $EXIT_CODE"
           echo "drift_detected=unknown" >> $GITHUB_OUTPUT

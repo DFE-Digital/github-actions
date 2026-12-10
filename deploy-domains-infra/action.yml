@@ -38,8 +38,10 @@ runs:
     - name: Set Environment variables
       id: set_env_var
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
       run: |
-        terraform_version=$(awk '/{/{f=/^terraform/;next}f' ${{ inputs.terraform-base }}/terraform.tf | grep -o [0-9\.]*)
+        terraform_version=$(awk '/{/{f=/^terraform/;next}f' "$TERRAFORM_BASE/terraform.tf" | grep -o [0-9\.]*)
         echo "TERRAFORM_VERSION=$terraform_version" >> $GITHUB_ENV
 
     - name: Use Terraform ${{ env.TERRAFORM_VERSION }}

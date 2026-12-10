@@ -24,9 +24,9 @@ jobs:
                          
       - name: Print Environment Variables
         run:  |
-          echo TEAM_NAME=${{ env.TEAM_NAME }}
-          echo DOCKER_IMAGE_NAME=${{ env.DOCKER_IMAGE_NAME }}
-          echo DOCKERHUB_REPOSITORY=${{ env.DOCKERHUB_REPOSITORY }}
-          echo DOMAIN=${{ env.DOMAIN }}
-          echo APPLICATION=${{ env.APPLICATION }}
-          echo PAAS_APPLICATION_NAME=${{ env.PAAS_APPLICATION_NAME }}
+          echo "TEAM_NAME=$TEAM_NAME"
+          echo "DOCKER_IMAGE_NAME=$DOCKER_IMAGE_NAME"
+          echo "DOCKERHUB_REPOSITORY=$DOCKERHUB_REPOSITORY"
+          echo "DOMAIN=$DOMAIN"
+          echo "APPLICATION=$APPLICATION"
+          echo "PAAS_APPLICATION_NAME=$PAAS_APPLICATION_NAME"

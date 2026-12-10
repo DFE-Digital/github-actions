@@ -19,9 +19,11 @@ runs:
     - name: Extract Trello URL
       shell: ruby -- {0}
       id: trello-id
+      env:
+        CARD: ${{ inputs.CARD }}
       run: |
         require "json"
-        body = %(${{ inputs.CARD }})
+        body = ENV['CARD']
         if m = body.match(%r{https://trello.com/c/([a-zA-Z0-9]+)})
           open(ENV['GITHUB_OUTPUT'], 'a') { |f|
             f.puts "id=#{m[1]}"
@@ -30,8 +32,13 @@ runs:
 
     - name: Link to Trello card
       shell: bash
+      env:
+        TRELLO_ID: ${{ steps.trello-id.outputs.id }}
+        TRELLO_KEY: ${{ inputs.TRELLO-KEY }}
+        TRELLO_TOKEN: ${{ inputs.TRELLO-TOKEN }}
+        MESSAGE: ${{ inputs.MESSAGE }}
       run: |
-        if [ ! -z "${{ steps.trello-id.outputs.id }}" ]
+        if [ ! -z "$TRELLO_ID" ]
         then
            curl \
              --silent \
@@ -39,8 +46,8 @@ runs:
              --show-error \
              --fail \
              --request POST \
-             --url 'https://api.trello.com/1/cards/${{ steps.trello-id.outputs.id }}/actions/comments' \
-             --data-urlencode "key=${{ inputs.TRELLO-KEY }}" \
-             --data-urlencode "token=${{ inputs.TRELLO-TOKEN }}" \
-             --data-urlencode "text=${{ inputs.MESSAGE}}"
+             --url 'https://api.trello.com/1/cards/'"$TRELLO_ID"'/actions/comments' \
+             --data-urlencode "key=$TRELLO_KEY" \
+             --data-urlencode "token=$TRELLO_TOKEN" \
+             --data-urlencode "text=$MESSAGE"
         fi

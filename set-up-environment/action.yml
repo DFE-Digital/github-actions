@@ -10,9 +10,11 @@ runs:
   steps:
        - name: Setup environment variables from file
          shell: ruby -- {0}
+         env:
+           VAR_FILE: ${{ inputs.var_file }}
          run: |
           require "yaml"
-          yaml_contents = YAML.load_file("${{ inputs.var_file }}")
+          yaml_contents = YAML.load_file(ENV["VAR_FILE"])
           env_variables = ""
           yaml_contents.map{ |k,v| env_variables << "#{k}=#{v}\n" }
           puts env_variables

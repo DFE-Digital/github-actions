@@ -20,10 +20,13 @@ runs:
   
     - name: Validate Key Vault Secrets
       shell: pwsh
+      env:
+        SECRETS: ${{ inputs.SECRETS }}
+        KEY_VAULT: ${{ inputs.KEY_VAULT }}
       run: |
-        $secrets = '${{ inputs.SECRETS }}'.Split([System.Environment]::NewLine, [System.StringSplitOptions]::RemoveEmptyEntries).Trim()
+        $secrets = $env:SECRETS.Split([System.Environment]::NewLine, [System.StringSplitOptions]::RemoveEmptyEntries).Trim()
         $secrets.foreach{  
-          $key_vault_secret = "${{ inputs.KEY_VAULT }}/$_"
+          $key_vault_secret = "$env:KEY_VAULT/$_"
           echo "::group:: Validating $key_vault_secret"
           ./fetch_config.rb -s "azure-key-vault-secret:$key_vault_secret" -d quiet && echo "Data in $key_vault_secret looks valid"
           echo "::endgroup::"

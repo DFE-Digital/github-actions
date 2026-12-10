@@ -89,8 +89,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        case ${{ inputs.cluster }} in
+        case "$CLUSTER" in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-test-aks" >> $GITHUB_ENV
@@ -110,8 +112,11 @@ runs:
 
     - name: K8 setup
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        CLUSTER_NAME: ${{ env.cluster_name }}
       run: |
-        az aks get-credentials --overwrite-existing -g ${{ env.cluster_rg }} -n ${{ env.cluster_name }}
+        az aks get-credentials --overwrite-existing -g "$CLUSTER_RG" -n "$CLUSTER_NAME"
         kubelogin convert-kubeconfig -l $AAD_LOGIN_METHOD
         # install konduit
         curl -s https://raw.githubusercontent.com/DFE-Digital/teacher-services-cloud/main/scripts/konduit.sh -o ./konduit.sh
@@ -119,18 +124,27 @@ runs:
 
     - name: Set Connection String
       shell: bash
+      env:
+        RESOURCE_GROUP: ${{ inputs.resource-group }}
+        STORAGE_ACCOUNT: ${{ inputs.storage-account }}
       run: |
-        STORAGE_CONN_STR=$(az storage account show-connection-string -g ${{ inputs.resource-group }} -n ${{ inputs.storage-account }} --query 'connectionString')
+        STORAGE_CONN_STR=$(az storage account show-connection-string -g "$RESOURCE_GROUP" -n "$STORAGE_ACCOUNT" --query 'connectionString')
         echo "::add-mask::$STORAGE_CONN_STR"
         echo "AZURE_STORAGE_CONNECTION_STRING=$STORAGE_CONN_STR" >> $GITHUB_ENV
 
     - name: Create compressed backup for aks env database and Upload Backup to Azure Storage
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+        NAMESPACE: ${{ inputs.namespace }}
+        DB_SERVER_NAME: ${{ inputs.db-server-name }}
+        EXCLUDE_TABLES: ${{ inputs.exclude-tables }}
+        APP_NAME: ${{ inputs.app-name }}
       run: |
         az config set extension.use_dynamic_install=yes_without_prompt
         az config set core.only_show_errors=true
 
-        BACKUP_FILE="${{ inputs.backup-file }}.gz"
+        BACKUP_FILE="$INPUT_BACKUP_FILE.gz"
         BLOB_NAME=$(basename "$BACKUP_FILE")
 
         echo "Checking if backup $BLOB_NAME already exists in Azure Blob Storage..."
@@ -146,15 +160,15 @@ runs:
           exit 1
         else
           echo "Backup does not exist. Uploading backup..."
-          if [[ -n "${{ inputs.namespace }}" ]]; then
-            NAMESPACE_ARG="-n ${{ inputs.namespace }}"
+          if [[ -n "$NAMESPACE" ]]; then
+            NAMESPACE_ARG="-n $NAMESPACE"
           fi
-          if [[ -n "${{ inputs.db-server-name }}" ]]; then
-            DB_SERVER_NAME_ARG="-s ${{ inputs.db-server-name }}"
+          if [[ -n "$DB_SERVER_NAME" ]]; then
+            DB_SERVER_NAME_ARG="-s $DB_SERVER_NAME"
           fi
           EXCLUDE_OPTS=""
-          if [[ -n "${{ inputs.exclude-tables }}" ]]; then
-            IFS=', ' read -ra TABLES <<< "${{ inputs.exclude-tables }}"
+          if [[ -n "$EXCLUDE_TABLES" ]]; then
+            IFS=', ' read -ra TABLES <<< "$EXCLUDE_TABLES"
             for table in "${TABLES[@]}"; do
               [[ -z "$table" ]] && continue
               table=$(echo "$table" | xargs)
@@ -162,7 +176,7 @@ runs:
             done
           fi
           LOCAL_FILE="./${BACKUP_FILE}"
-          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x ${{ inputs.app-name }} -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f "$LOCAL_FILE"
+          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x "$APP_NAME" -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f "$LOCAL_FILE"
           az storage azcopy blob upload --container database-backup --source "$LOCAL_FILE"
         fi
 
@@ -179,6 +193,17 @@ runs:
         echo '  FILENAME: ${{ inputs.backup-file }}.gz' >> $GITHUB_STEP_SUMMARY
       env:
         DB_SERVER: ${{ inputs.db-server-name || 'default for app'   }}
+        APP_NAME: ${{ inputs.app-name }}
+        STORAGE_ACCOUNT: ${{ inputs.storage-account }}
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+      run: |
+        NOW=$(TZ=Europe/London date +"%F %R")
+        echo 'BACKUP SUCCESSFUL!' >> $GITHUB_STEP_SUMMARY
+        echo '  APP: '"$APP_NAME" >> $GITHUB_STEP_SUMMARY
+        echo "  AT : ${NOW}" >> $GITHUB_STEP_SUMMARY
+        echo '  DB SERVER: '"$DB_SERVER" >> $GITHUB_STEP_SUMMARY
+        echo '  STORAGE ACCOUNT: '"$STORAGE_ACCOUNT" >> $GITHUB_STEP_SUMMARY
+        echo '  FILENAME: '"$INPUT_BACKUP_FILE"'.gz' >> $GITHUB_STEP_SUMMARY
 
     - name: Notify teams channel on job failure
       if: ${{ failure() && inputs.teams-webhook-url != '' }}

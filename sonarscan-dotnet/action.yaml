@@ -112,49 +112,60 @@ runs:
 
     - name: Begin Sonar
       shell: bash
+      env:
+        SONARCLOUD_TOKEN: ${{ inputs.sonarcloud-token }}
+        SONARCLOUD_PROJECT_KEY: ${{ inputs.sonarcloud-project-key }}
+        SONARSCAN_EXCLUSIONS: ${{ inputs.sonarscan-exclusions }}
+        COVERAGE_REPORT_PATH: ${{ inputs.coverage-report-path }}
+        COVERAGE_EXCLUSIONS: ${{ inputs.coverage-exclusions }}
+        SONARCLOUD_ORGANISATION: ${{ inputs.sonarcloud-organisation }}
+        SONARCLOUD_URL: ${{ inputs.sonarcloud-url }}
+        SONARSCAN_ARGS: ${{ inputs.sonarscan-args }}
       run: |
         set -e
 
         # Mask the SonarCloud token so it is redacted from any logs
         
-        TOKEN="${{ inputs.sonarcloud-token }}"
+        TOKEN="$SONARCLOUD_TOKEN"
         echo "::add-mask::$TOKEN"
         echo "SONAR_TOKEN=$TOKEN" >> $GITHUB_ENV
 
-        echo "Starting SonarCloud analysis for ${{ inputs.sonarcloud-project-key }}"
+        echo "Starting SonarCloud analysis for $SONARCLOUD_PROJECT_KEY"
 
-        if [ -n "${{ inputs.sonarscan-exclusions }}" ]; then
-          ANALYSIS_EXCLUSIONS_ARG="/d:sonar.exclusions=${{ inputs.sonarscan-exclusions }}"
+        if [ -n "$SONARSCAN_EXCLUSIONS" ]; then
+          ANALYSIS_EXCLUSIONS_ARG="/d:sonar.exclusions=$SONARSCAN_EXCLUSIONS"
         else
           ANALYSIS_EXCLUSIONS_ARG=""
         fi
 
-        if [ -n "${{ inputs.coverage-report-path }}" ]; then
-          COVERAGE_ARG="/d:sonar.coverageReportPaths=${{ inputs.coverage-report-path }}"
+        if [ -n "$COVERAGE_REPORT_PATH" ]; then
+          COVERAGE_ARG="/d:sonar.coverageReportPaths=$COVERAGE_REPORT_PATH"
         else
           COVERAGE_ARG=""
         fi
 
-        if [ -n "${{ inputs.coverage-exclusions }}" ]; then
-          COVERAGE_EXCLUSIONS_ARG="/d:sonar.coverage.exclusions=${{ inputs.coverage-exclusions }}"
+        if [ -n "$COVERAGE_EXCLUSIONS" ]; then
+          COVERAGE_EXCLUSIONS_ARG="/d:sonar.coverage.exclusions=$COVERAGE_EXCLUSIONS"
         else
           COVERAGE_EXCLUSIONS_ARG=""
         fi
 
         dotnet tool run dotnet-sonarscanner begin \
-          /o:"${{ inputs.sonarcloud-organisation }}" \
-          /k:"${{ inputs.sonarcloud-project-key }}" \
-          /d:sonar.host.url="${{ inputs.sonarcloud-url }}" \
+          /o:"$SONARCLOUD_ORGANISATION" \
+          /k:"$SONARCLOUD_PROJECT_KEY" \
+          /d:sonar.host.url="$SONARCLOUD_URL" \
           /d:sonar.token="$TOKEN" \
           ${ANALYSIS_EXCLUSIONS_ARG} \
           ${COVERAGE_ARG} \
           ${COVERAGE_EXCLUSIONS_ARG} \
           /d:sonar.scanner.skipJreProvisioning=true \
-          ${{ inputs.sonarscan-args }}
+          $SONARSCAN_ARGS
 
     - name: Build
-      run: ${{ inputs.build-command }}
       shell: bash
+      env:
+        BUILD_COMMAND: ${{ inputs.build-command }}
+      run: eval "$BUILD_COMMAND"
 
     - name: End Sonar
       if: always()

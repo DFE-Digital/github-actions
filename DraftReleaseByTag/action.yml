@@ -26,16 +26,20 @@ runs:
       - name: Find Release
         shell: pwsh
         id: release
+        env:
+           TOKEN: ${{inputs.TOKEN}}
+           GITHUB_REPOSITORY_VALUE: ${{github.repository}}
+           TAG: ${{inputs.TAG}}
         run: |
-           $headers = @{"Authorization"='token ${{inputs.TOKEN}}'}
-           $json = Invoke-RestMethod -Uri "https://api.github.com/repos/${{github.repository}}/releases" -Headers $headers
-           $myTag = $json.Where{ $_.tag_name -eq '${{inputs.TAG}}' }
+           $headers = @{"Authorization"='token '+$env:TOKEN}
+           $json = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY_VALUE/releases" -Headers $headers
+           $myTag = $json.Where{ $_.tag_name -eq $env:TAG }
            $myDelimiter = [guid]::NewGuid().Guid
            if ( !$myTag.id )
            {
-               Write-Output "${{inputs.TAG}} tag not found, using master commit"
+               Write-Output "$env:TAG tag not found, using master commit"
 
-               $json = Invoke-RestMethod -Uri "https://api.github.com/repos/${{github.repository}}/commits/master" -Headers $headers
+               $json = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY_VALUE/commits/master" -Headers $headers
                $myTag = $json.commit
 
                Write-Output "release_body<<$($myDelimiter)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -48,7 +52,7 @@ runs:
            }
            else
            {
-               Write-Output "${{inputs.TAG}} tag found, using..."
+               Write-Output "$env:TAG tag found, using..."
 
                Write-Output "release_body<<$($myDelimiter)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
                Write-Output "$($myTag.body | ConvertTo-Json -Compress)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append

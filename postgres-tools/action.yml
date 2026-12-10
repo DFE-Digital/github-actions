@@ -77,8 +77,10 @@ runs:
 
     - name: Make scripts executable
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        chmod +x "${{ github.action_path }}/scripts/"*.sh
+        chmod +x "$ACTION_PATH/scripts/"*.sh
 
     - name: Derive configuration
       shell: bash
@@ -180,6 +182,7 @@ runs:
       env:
         OPERATION: ${{ inputs.operation }}
         RESTORE_FILE: ${{ inputs.restore-file }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
 
         EXPIRY=$(
@@ -229,19 +232,21 @@ runs:
 
         esac
 
-        "${{ github.action_path }}/scripts/create-backup-secret.sh"
+        "$ACTION_PATH/scripts/create-backup-secret.sh"
 
     - name: Create db tools pod
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
 
-        export TEMPLATE_FILE="${{ github.action_path }}/templates/db-pod.yaml.tpl"
+        export TEMPLATE_FILE="$ACTION_PATH/templates/db-pod.yaml.tpl"
 
         export NAMESPACE
         export DB_TOOLS_POD_NAME
         export SECRET_REF_NAME
 
-        "${{ github.action_path }}/scripts/create-db-tools-pod.sh"
+        "$ACTION_PATH/scripts/create-db-tools-pod.sh"
 
     - name: Execute operation
       id: execute_operation
@@ -250,6 +255,7 @@ runs:
         OPERATION: ${{ inputs.operation }}
         DESTINATION_SERVER: ${{ inputs.destination-server }}
         DESTINATION_DATABASE: ${{ inputs.destination-database }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
 
         export CLEANUP_DB_TOOLS_POD=true
@@ -260,19 +266,19 @@ runs:
 
           backup)
 
-            "${{ github.action_path }}/scripts/db-backup.sh"
+            "$ACTION_PATH/scripts/db-backup.sh"
 
             ;;
 
           list-backups)
 
-            "${{ github.action_path }}/scripts/db-list-backups.sh"
+            "$ACTION_PATH/scripts/db-list-backups.sh"
 
             ;;
 
           restore)
 
-            "${{ github.action_path }}/scripts/db-restore.sh"
+            "$ACTION_PATH/scripts/db-restore.sh"
 
             ;;
 
@@ -281,7 +287,7 @@ runs:
             export DESTINATION_SERVER
             export DESTINATION_DATABASE
 
-            "${{ github.action_path }}/scripts/db-restore-custom-target.sh"
+            "$ACTION_PATH/scripts/db-restore-custom-target.sh"
 
             ;;
 

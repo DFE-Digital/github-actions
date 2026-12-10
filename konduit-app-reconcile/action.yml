@@ -50,8 +50,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        case ${{ inputs.cluster }} in
+        case "$CLUSTER" in
           s189t01-tsc-platform-test-aks)
             echo "cluster_rg=s189t01-tsc-pt-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-platform-test-aks" >> $GITHUB_ENV
@@ -71,24 +73,30 @@ runs:
 
     - name: Kubernetes setup
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        CLUSTER_NAME: ${{ env.cluster_name }}
       run: |
-        az aks get-credentials --overwrite-existing -g ${{ env.cluster_rg }} -n ${{ env.cluster_name }}
+        az aks get-credentials --overwrite-existing -g "$CLUSTER_RG" -n "$CLUSTER_NAME"
         kubelogin convert-kubeconfig -l spn
 
 
     - name: Find stale deployments
       id: find-stale
       shell: bash
+      env:
+        AGE_HOURS: ${{ inputs.age-hours }}
+        CLUSTER: ${{ inputs.cluster }}
       run: |
         set -euo pipefail
 
-        cutoff=$(date -u -d "${{ inputs.age-hours }} hours ago" +%s)
+        cutoff=$(date -u -d "$AGE_HOURS hours ago" +%s)
 
         stale='[]'
 
         stale=$(
           kubectl get deployments -A -o json |
-          jq --argjson cutoff "$cutoff" '
+          jq --argjson cutoff "$cutoff" --arg cluster "$CLUSTER" '
             [
               .items[]
               | select(.metadata.name | test("^konduit-app-[0-9]+$"))
@@ -100,7 +108,7 @@ runs:
                 ) as $created
               | select($created < $cutoff)
               | {
-                  cluster: "${{ inputs.cluster }}",
+                  cluster: $cluster,
                   namespace: $d.metadata.namespace,
                   name: $d.metadata.name,
                   created: $d.metadata.creationTimestamp

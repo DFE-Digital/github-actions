@@ -44,8 +44,10 @@ runs:
     - name: Set Environment variables
       id: set_env_var
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
       run: |
-        terraform_version=$(awk '/{/{f=/^terraform/;next}f' ${{ inputs.terraform-base }}/terraform.tf | grep -o [0-9\.]*)
+        terraform_version=$(awk '/{/{f=/^terraform/;next}f' "$TERRAFORM_BASE/terraform.tf" | grep -o [0-9\.]*)
         echo "TERRAFORM_VERSION=$terraform_version" >> $GITHUB_ENV
 
     - name: Use Terraform ${{ env.TERRAFORM_VERSION }}
@@ -64,16 +66,21 @@ runs:
 
     - name: Terraform Domains Environment
       shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
       run: |
-        make ci ${{ inputs.environment }} domains-apply
+        make ci "$ENVIRONMENT" domains-apply
 
     - name: Run healthcheck
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
+        HEALTHCHECK: ${{ inputs.healthcheck }}
       run: |
-        external_urls=$(terraform -chdir=${{ inputs.terraform-base }} output -json external_urls | jq -r '.[]')
+        external_urls=$(terraform -chdir="$TERRAFORM_BASE" output -json external_urls | jq -r '.[]')
         for url in $external_urls; do
-          echo "Check health for $url/${{ inputs.healthcheck }}..."
-          curl -sS --fail "$url/${{ inputs.healthcheck }}" > /dev/null
+          echo "Check health for $url/$HEALTHCHECK..."
+          curl -sS --fail "$url/$HEALTHCHECK" > /dev/null
         done
 
     - name: Notify teams channel on job failure

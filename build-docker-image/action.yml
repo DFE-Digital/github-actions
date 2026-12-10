@@ -57,8 +57,10 @@ runs:
   steps:
     - name: Ensure docker repository is lowercase
       shell: pwsh
+      env:
+        DOCKER_REPOSITORY: ${{ inputs.docker-repository }}
       run: |
-        $DockerRepository = "${{ inputs.docker-repository }}".ToLower()
+        $DockerRepository = "$env:DOCKER_REPOSITORY".ToLower()
         "DOCKER_REPOSITORY=$DockerRepository" | Out-File -FilePath $env:GITHUB_ENV -Append
 
     - name: Login to GitHub Container Registry
@@ -71,18 +73,22 @@ runs:
     - name: Set environment variables (push)
       if: github.event_name == 'push'
       shell: bash
+      env:
+        SHA: ${{ github.sha }}
       run: |
         GIT_BRANCH=${GITHUB_REF##*/}
         echo "BRANCH_TAG=$GIT_BRANCH" >> $GITHUB_ENV # GIT_BRANCH will be main for refs/heads/main
-        echo "IMAGE_TAG=${{ github.sha }}" >> $GITHUB_ENV
+        echo "IMAGE_TAG=$SHA" >> $GITHUB_ENV
 
     - name: Set environment variables (pull_request)
       if: github.event_name == 'pull_request'
       shell: bash
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         GIT_BRANCH=${GITHUB_HEAD_REF##*/}
         echo "BRANCH_TAG=$GIT_BRANCH" >> $GITHUB_ENV
-        echo "IMAGE_TAG=${{ github.event.pull_request.head.sha }}" >> $GITHUB_ENV
+        echo "IMAGE_TAG=$HEAD_SHA" >> $GITHUB_ENV
 
     - name: Set environment variables (default event)
       if: github.event_name != 'push' && github.event_name != 'pull_request'
@@ -104,52 +110,63 @@ runs:
     - name: Set vars
       id: set-vars
       shell: bash
+      env:
+        DOCKER_SHA: ${{ inputs.docker-sha }}
+        IMAGE_TAG: ${{ env.IMAGE_TAG }}
+        TAGS_VAR: ${{ env.TAGS_VAR }}
+        DOCKER_REPOSITORY: ${{ env.DOCKER_REPOSITORY }}
+        BRANCH_TAG: ${{ env.BRANCH_TAG }}
+        MAIN_BRANCH: ${{ inputs.main-branch }}
+        MIN_CACHE_FROM_VAR: ${{ env.MIN_CACHE_FROM_VAR }}
+        MAX_CACHE_TO_VAR: ${{ env.MAX_CACHE_TO_VAR }}
+        MAX_CACHE_FROM_VAR: ${{ env.MAX_CACHE_FROM_VAR }}
+        EXTRA_CACHE_REPO: ${{ inputs.extra-cache-repo }}
       run: |
-        if [[ -z "${{inputs.docker-sha }}" ]]; then
-          echo DOCKER_SHA=${{ env.IMAGE_TAG }} >> "$GITHUB_ENV"
+        if [[ -z "$DOCKER_SHA" ]]; then
+          echo "DOCKER_SHA=$IMAGE_TAG" >> "$GITHUB_ENV"
         else
-          echo DOCKER_SHA=${{ inputs.docker-sha }} >> "$GITHUB_ENV"
+          echo "DOCKER_SHA=$DOCKER_SHA" >> "$GITHUB_ENV"
         fi
-        if [[ -z "${{ env.TAGS_VAR }}" ]]; then
+        if [[ -z "$TAGS_VAR" ]]; then
           {
             echo 'TAGS_VAR<<EOF'
-            echo ${{ env.DOCKER_REPOSITORY }}:${{ env.IMAGE_TAG }}
-            echo ${{ env.DOCKER_REPOSITORY }}:${{ env.BRANCH_TAG }}
+            echo "$DOCKER_REPOSITORY:$IMAGE_TAG"
+            echo "$DOCKER_REPOSITORY:$BRANCH_TAG"
             echo EOF
           } >> "$GITHUB_ENV"
         fi
-        if [[ -z "${{ env.MIN_CACHE_FROM_VAR }}" ]]; then
+        if [[ -z "$MIN_CACHE_FROM_VAR" ]]; then
           {
             echo 'MIN_CACHE_FROM_VAR<<EOF'
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ inputs.main-branch }}
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.IMAGE_TAG }}
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.BRANCH_TAG }}
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$MAIN_BRANCH"
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$IMAGE_TAG"
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$BRANCH_TAG"
             echo EOF
           } >> "$GITHUB_ENV"
         fi
-        if [[ -z "${{ env.MAX_CACHE_TO_VAR }}" ]]; then
+        if [[ -z "$MAX_CACHE_TO_VAR" ]]; then
           {
             echo 'MAX_CACHE_TO_VAR<<EOF'
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.IMAGE_TAG }}-buildcache,mode=max
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.BRANCH_TAG }}-buildcache,mode=max
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$IMAGE_TAG-buildcache,mode=max"
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$BRANCH_TAG-buildcache,mode=max"
             echo EOF
           } >> "$GITHUB_ENV"
         fi
-        if [[ -z "${{ env.MAX_CACHE_FROM_VAR }}" ]]; then
+        if [[ -z "$MAX_CACHE_FROM_VAR" ]]; then
           {
             echo 'MAX_CACHE_FROM_VAR<<EOF'
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ inputs.main-branch }}-buildcache
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.IMAGE_TAG }}-buildcache
-            echo type=registry,ref=${{ env.DOCKER_REPOSITORY }}:${{ env.BRANCH_TAG }}-buildcache
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$MAIN_BRANCH-buildcache"
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$IMAGE_TAG-buildcache"
+            echo "type=registry,ref=$DOCKER_REPOSITORY:$BRANCH_TAG-buildcache"
             echo EOF
           } >> "$GITHUB_ENV"
         fi
-        if [[ -n "${{ inputs.extra-cache-repo }}" ]]; then
+        if [[ -n "$EXTRA_CACHE_REPO" ]]; then
           {
           echo 'EXTRA_CACHE_FROM_VAR<<EOF'
-          echo type=registry,ref=${{ inputs.extra-cache-repo }}:${{ inputs.main-branch }}
-          echo type=registry,ref=${{ inputs.extra-cache-repo }}:${{ env.IMAGE_TAG }}
-          echo type=registry,ref=${{ inputs.extra-cache-repo }}:${{ env.BRANCH_TAG }}
+          echo "type=registry,ref=$EXTRA_CACHE_REPO:$MAIN_BRANCH"
+          echo "type=registry,ref=$EXTRA_CACHE_REPO:$IMAGE_TAG"
+          echo "type=registry,ref=$EXTRA_CACHE_REPO:$BRANCH_TAG"
           echo EOF
           } >> "$GITHUB_ENV"
         fi
@@ -250,8 +267,11 @@ runs:
       shell: bash
       env:
         SNYK_TOKEN: ${{ inputs.snyk-token }}
+        DOCKER_REPOSITORY: ${{ env.DOCKER_REPOSITORY }}
+        DOCKER_SHA: ${{ env.DOCKER_SHA }}
+        DOCKERFILE_PATH: ${{ inputs.dockerfile-path }}
       run: |
-        snyk container test ${{ env.DOCKER_REPOSITORY }}:${{ env.DOCKER_SHA }} --file=${{ inputs.dockerfile-path }} --severity-threshold=high --exclude-app-vulns
+        snyk container test "$DOCKER_REPOSITORY:$DOCKER_SHA" --file="$DOCKERFILE_PATH" --severity-threshold=high --exclude-app-vulns
 
     # - name: Run Snyk to check Docker image for vulnerabilities
     #   uses: snyk/actions/docker@master
@@ -264,7 +284,9 @@ runs:
 
     - name: Push ${{ env.DOCKER_REPOSITORY }}:${{ env.IMAGE_TAG }} image to registry
       shell: bash
-      run: docker image push --all-tags ${{ env.DOCKER_REPOSITORY }}
+      env:
+        DOCKER_REPOSITORY: ${{ env.DOCKER_REPOSITORY }}
+      run: docker image push --all-tags "$DOCKER_REPOSITORY"
 
     - name: Unset vars
       id: unset-vars

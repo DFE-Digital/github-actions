@@ -45,8 +45,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        case ${{ inputs.cluster }} in
+        case "$CLUSTER" in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-test-aks" >> $GITHUB_ENV
@@ -76,26 +78,43 @@ runs:
 
     - name: Get vnet id
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        DB_VNET: ${{ env.db_vnet }}
+        DB_SUBNET: ${{ env.db_subnet }}
+        DB_DNS_RG: ${{ env.db_dns_rg }}
+        DB_DNS_ZONE: ${{ env.db_dns_zone }}
       run: |
-        SNET_ID=$(az network vnet subnet list --resource-group ${{ env.cluster_rg }} --vnet-name ${{ env.db_vnet }} --query "[?name=='${{ env.db_subnet }}'].id" -o tsv)
+        SNET_ID=$(az network vnet subnet list --resource-group "$CLUSTER_RG" --vnet-name "$DB_VNET" --query "[?name=='$DB_SUBNET'].id" -o tsv)
         echo "::add-mask::$SNET_ID"
         echo "SNET_ID=$SNET_ID" >> $GITHUB_ENV
-        DNS_ID=$(az network private-dns zone list --resource-group ${{ env.db_dns_rg }} --query "[?name=='${{ env.db_dns_zone }}'].id" -o tsv)
+        DNS_ID=$(az network private-dns zone list --resource-group "$DB_DNS_RG" --query "[?name=='$DB_DNS_ZONE'].id" -o tsv)
         echo "::add-mask::$DNS_ID"
         echo "DNS_ID=$DNS_ID" >> $GITHUB_ENV
 
     - name: Run PTR
       shell: bash
+      env:
+        RESOURCE_GROUP: ${{ inputs.resource-group }}
+        NEW_SERVER: ${{ inputs.new-server }}
+        SOURCE_SERVER: ${{ inputs.source-server }}
+        SNET_ID: ${{ env.SNET_ID }}
+        DNS_ID: ${{ env.DNS_ID }}
+        RESTORE_TIME: ${{ inputs.restore-time }}
       run: |
-        az postgres flexible-server restore --resource-group ${{ inputs.resource-group }} --name ${{ inputs.new-server }} --source-server ${{ inputs.source-server }} --subnet ${{ env.SNET_ID }}  --private-dns-zone ${{ env.DNS_ID }} --restore-time ${{ inputs.restore-time }} --output none
+        az postgres flexible-server restore --resource-group "$RESOURCE_GROUP" --name "$NEW_SERVER" --source-server "$SOURCE_SERVER" --subnet "$SNET_ID"  --private-dns-zone "$DNS_ID" --restore-time "$RESTORE_TIME" --output none
 
     - name: Restore Summary
       if: success()
       shell: bash
+      env:
+        SOURCE_SERVER: ${{ inputs.source-server }}
+        NEW_SERVER: ${{ inputs.new-server }}
+        RESTORE_TIME: ${{ inputs.restore-time }}
       run: |
         NOW=$(TZ=Europe/London date +"%F %R")
         echo 'RESTORE SUCCESSFUL!' >> $GITHUB_STEP_SUMMARY
         echo "  AT : ${NOW}" >> $GITHUB_STEP_SUMMARY
-        echo '  SOURCE SERVER: ${{ inputs.source-server }}' >> $GITHUB_STEP_SUMMARY
-        echo '  RESTORED SERVER: ${{ inputs.new-server }}' >> $GITHUB_STEP_SUMMARY
-        echo '  RESTORE POINT: ${{ inputs.restore-time }} UTC' >> $GITHUB_STEP_SUMMARY
+        echo "  SOURCE SERVER: $SOURCE_SERVER" >> $GITHUB_STEP_SUMMARY
+        echo "  RESTORED SERVER: $NEW_SERVER" >> $GITHUB_STEP_SUMMARY
+        echo "  RESTORE POINT: $RESTORE_TIME UTC" >> $GITHUB_STEP_SUMMARY

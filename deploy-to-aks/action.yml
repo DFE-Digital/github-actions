@@ -69,8 +69,10 @@ runs:
     - name: Set Environment variables
       id: set_env_var
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
       run: |
-        terraform_version=$(awk '/{/{f=/^terraform/;next}f' ${{ inputs.terraform-base }}/terraform.tf | grep -o [0-9\.]*)
+        terraform_version=$(awk '/{/{f=/^terraform/;next}f' "$TERRAFORM_BASE/terraform.tf" | grep -o [0-9\.]*)
         echo "TERRAFORM_VERSION=$terraform_version" >> $GITHUB_ENV
 
     - name: Use Terraform ${{ env.TERRAFORM_VERSION }}
@@ -102,10 +104,11 @@ runs:
 
     - name: Terraform apply
       shell: bash
-      run: make ci ${{ inputs.environment }} terraform-apply
+      run: make ci "$ENVIRONMENT" terraform-apply
       env:
         DOCKER_IMAGE_TAG: ${{ inputs.sha }}
         PR_NUMBER: ${{ inputs.pr-number }}
+        ENVIRONMENT: ${{ inputs.environment }}
 
     - name: Install kubectl
       if: ${{ ( inputs.db-seed == 'true' && inputs.environment == 'review' ) }}
@@ -114,27 +117,35 @@ runs:
     - name: Seed review app
       shell: bash
       if: ${{ inputs.db-seed == 'true' }}
-      run: make ci ${{ inputs.environment }} db-seed
+      run: make ci "$ENVIRONMENT" db-seed
       env:
         PR_NUMBER: ${{ inputs.pr-number }}
+        ENVIRONMENT: ${{ inputs.environment }}
 
     - name: set DEPLOY_URL output
       shell: bash
       id: set_output
+      shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
       run: |
-        first_url=$(terraform -chdir=${{ inputs.terraform-base }} output -json external_urls | jq -r '.[0]')
+        first_url=$(terraform -chdir="$TERRAFORM_BASE" output -json external_urls | jq -r '.[0]')
         echo "ENVIRONMENT_URL=${first_url}" >> $GITHUB_OUTPUT
 
     - name: Run healthcheck
       if: ${{ inputs.healthcheck != '' }}
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
+        HEALTHCHECK: ${{ inputs.healthcheck }}
+        PR_NUMBER: ${{ inputs.pr-number }}
       run: |
-        external_urls=$(terraform -chdir=${{ inputs.terraform-base }} output -json external_urls | jq -r '.[]')
+        external_urls=$(terraform -chdir="$TERRAFORM_BASE" output -json external_urls | jq -r '.[]')
         for url in $external_urls; do
-          echo "Check health for $url/${{ inputs.healthcheck }}..."
-          curl -sS --fail "$url/${{ inputs.healthcheck }}" > /dev/null
+          echo "Check health for $url/$HEALTHCHECK..."
+          curl -sS --fail "$url/$HEALTHCHECK" > /dev/null
         done
-        if [ -n "${{ inputs.pr-number }}" ]; then
+        if [ -n "$PR_NUMBER" ]; then
           echo "URLS<<EOF" >> $GITHUB_ENV
           for url in $external_urls; do
             echo $url >> $GITHUB_ENV
@@ -159,8 +170,9 @@ runs:
       if: ${{ inputs.smoke-test == 'true' }}
       env:
         PR_NUMBER: ${{ inputs.pr-number }}
+        ENVIRONMENT: ${{ inputs.environment }}
       run: |
-        make ci ${{ inputs.environment }} smoke-test
+        make ci "$ENVIRONMENT" smoke-test
 
     - name: Notify teams channel on job failure
       if: ${{ failure() && github.ref == 'refs/heads/main' && inputs.teams-webhook-url != '' }}

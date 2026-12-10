@@ -74,8 +74,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        case ${{ inputs.cluster }} in
+        case "$CLUSTER" in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
             echo "cluster_name=s189t01-tsc-test-aks" >> $GITHUB_ENV
@@ -95,8 +97,11 @@ runs:
 
     - name: K8 setup
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        CLUSTER_NAME: ${{ env.cluster_name }}
       run: |
-        az aks get-credentials --overwrite-existing -g ${{ env.cluster_rg }} -n ${{ env.cluster_name }}
+        az aks get-credentials --overwrite-existing -g "$CLUSTER_RG" -n "$CLUSTER_NAME"
         kubelogin convert-kubeconfig -l $AAD_LOGIN_METHOD
         # install konduit
         curl -s https://raw.githubusercontent.com/DFE-Digital/teacher-services-cloud/main/scripts/konduit.sh -o ./konduit.sh
@@ -104,38 +109,51 @@ runs:
 
     - name: Set Connection String
       shell: bash
+      env:
+        RESOURCE_GROUP: ${{ inputs.resource-group }}
+        STORAGE_ACCOUNT: ${{ inputs.storage-account }}
       run: |
-        STORAGE_CONN_STR=$(az storage account show-connection-string -g ${{ inputs.resource-group }} -n ${{ inputs.storage-account }} --query 'connectionString')
+        STORAGE_CONN_STR=$(az storage account show-connection-string -g "$RESOURCE_GROUP" -n "$STORAGE_ACCOUNT" --query 'connectionString')
         echo "::add-mask::$STORAGE_CONN_STR"
         echo "AZURE_STORAGE_CONNECTION_STRING=$STORAGE_CONN_STR" >> $GITHUB_ENV
 
     - name: Download Backup from Azure Storage
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         az config set extension.use_dynamic_install=yes_without_prompt
         az config set core.only_show_errors=true
         az storage azcopy blob download --container database-backup \
-        --source ${{ inputs.backup-file }} --destination "./${{ inputs.backup-file }}"
+        --source "$INPUT_BACKUP_FILE" --destination "./$INPUT_BACKUP_FILE"
 
     - name: Restore backup to aks env database
       shell: bash
+      env:
+        NAMESPACE: ${{ inputs.namespace }}
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+        APP_NAME: ${{ inputs.app-name }}
       run: |
-        if [[ -n "${{ inputs.namespace }}" ]]; then
-          NAMESPACE_ARG="-n ${{ inputs.namespace }}"
+        if [[ -n "$NAMESPACE" ]]; then
+          NAMESPACE_ARG="-n $NAMESPACE"
         fi
-        COMPRESS=$( file --brief "./${{ inputs.backup-file }}" | grep -ic compressed || true )
+        COMPRESS=$( file --brief "./$INPUT_BACKUP_FILE" | grep -ic compressed || true )
         if [[ $COMPRESS -gt 0 ]]; then
           COMPRESS_ARG=-c
         fi
 
-        ./konduit.sh ${NAMESPACE_ARG} -i "./${{ inputs.backup-file }}" ${COMPRESS_ARG} -t 7200 -x ${{ inputs.app-name }} -- psql
+        ./konduit.sh ${NAMESPACE_ARG} -i "./$INPUT_BACKUP_FILE" ${COMPRESS_ARG} -t 7200 -x "$APP_NAME" -- psql
 
     - name: Restore Summary
       if: success()
       shell: bash
+      env:
+        APP_NAME: ${{ inputs.app-name }}
+        STORAGE_ACCOUNT: ${{ inputs.storage-account }}
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         NOW=$(TZ=Europe/London date +"%F %R")
         echo 'RESTORE SUCCESSFUL!' >> $GITHUB_STEP_SUMMARY
-        echo '  APP: ${{ inputs.app-name }}' >> $GITHUB_STEP_SUMMARY
-        echo '  BACKUP FILE RESTORED: ${{ inputs.storage-account }} / database-backup / ${{ inputs.backup-file }}' >> $GITHUB_STEP_SUMMARY
+        echo '  APP: '"$APP_NAME" >> $GITHUB_STEP_SUMMARY
+        echo '  BACKUP FILE RESTORED: '"$STORAGE_ACCOUNT"' / database-backup / '"$INPUT_BACKUP_FILE" >> $GITHUB_STEP_SUMMARY
         echo "  AT : ${NOW}" >> $GITHUB_STEP_SUMMARY

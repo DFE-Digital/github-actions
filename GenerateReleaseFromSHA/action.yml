@@ -20,8 +20,11 @@ runs:
       - name: Generate Tag from PR Number
         shell: bash
         id: tag_version
+        env:
+           SHA: ${{inputs.SHA}}
+           GITHUB_REPOSITORY_VALUE: ${{github.repository}}
         run: |
-           NUM=$(curl -s -X GET "https://api.github.com/repos/${{github.repository}}/pulls?state=all" | jq '.[] | select( .merge_commit_sha == "${{inputs.SHA}}" ) | .number')
+           NUM=$(curl -s -X GET "https://api.github.com/repos/$GITHUB_REPOSITORY_VALUE/pulls?state=all" | jq '.[] | select( .merge_commit_sha == "'"$SHA"'" ) | .number')
            if [[ -z ${NUM} ]] ;
            then
               echo "Not a pull request merge"
@@ -29,7 +32,7 @@ runs:
            else
               echo "Pull request merge"
               DELIMITER=$(uuidgen)
-              BODY=$(curl -s -X GET "https://api.github.com/repos/${{github.repository}}/pulls/${NUM}" | jq -r ".body" )
+              BODY=$(curl -s -X GET "https://api.github.com/repos/$GITHUB_REPOSITORY_VALUE/pulls/${NUM}" | jq -r ".body" )
               echo "tag=${NUM}" >> $GITHUB_OUTPUT
 
               echo "changelog<<${DELIMITER}" >> $GITHUB_OUTPUT

@@ -46,8 +46,10 @@ runs:
 
     - name: Set up cluster environment variables
       shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
       run: |
-        CLUSTER_INPUT="${{ inputs.cluster }}"
+        CLUSTER_INPUT="$CLUSTER"
         case $CLUSTER_INPUT in
           test)
             echo "cluster_rg=s189t01-tsc-ts-rg" >> $GITHUB_ENV
@@ -64,8 +66,11 @@ runs:
 
     - name: Get cluster credentials
       shell: bash
+      env:
+        CLUSTER_RG: ${{ env.cluster_rg }}
+        CLUSTER_NAME: ${{ env.cluster_name }}
       run: |
-        az aks get-credentials --overwrite-existing -g ${{ env.cluster_rg }} -n ${{ env.cluster_name }}
+        az aks get-credentials --overwrite-existing -g "$CLUSTER_RG" -n "$CLUSTER_NAME"
         kubelogin convert-kubeconfig -l $AAD_LOGIN_METHOD
 
     - name: Install postgres client
@@ -80,49 +85,63 @@ runs:
 
     - name: Get Airbyte internal DB URL
       shell: bash
+      env:
+        NAMESPACE: ${{ inputs.namespace }}
       run: |
-        DATABASE_URL=$(kubectl -n ${{ inputs.namespace }} get secret/airbyte-db-secrets \
+        DATABASE_URL=$(kubectl -n "$NAMESPACE" get secret/airbyte-db-secrets \
           --template={{.data.DATABASE_URL}} | base64 -d)
         echo "::add-mask::$DATABASE_URL"
         echo "DATABASE_URL=$DATABASE_URL" >> $GITHUB_ENV
 
     - name: Inspect current LSN state
       shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry-run }}
+        NAMESPACE: ${{ inputs.namespace }}
+        CONNECTION_ID: ${{ inputs.connection-id }}
       run: |
-        if [ "${{ inputs.dry-run }}" = "true" ]; then
+        if [ "$DRY_RUN" = "true" ]; then
           echo "[dry-run] Skipping inspect. No connection-id provided for testing."
         else
-          bin/konduit.sh -n ${{ inputs.namespace }} -x -u $DATABASE_URL \
-            airbyte-${{ inputs.namespace }}-worker -- \
+          bin/konduit.sh -n "$NAMESPACE" -x -u $DATABASE_URL \
+            "airbyte-$NAMESPACE-worker" -- \
             psql -c "SELECT * FROM public.state \
-                     WHERE connection_id = '${{ inputs.connection-id }}' \
+                     WHERE connection_id = '$CONNECTION_ID' \
                      ORDER BY created_at DESC;"
         fi
 
     - name: Reset saved LSN state
       shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry-run }}
+        NAMESPACE: ${{ inputs.namespace }}
+        CONNECTION_ID: ${{ inputs.connection-id }}
       run: |
-        if [ "${{ inputs.dry-run }}" = "true" ]; then
+        if [ "$DRY_RUN" = "true" ]; then
           echo "[dry-run] Skipping DELETE. Would have run:"
-          echo "[dry-run] DELETE FROM public.state WHERE connection_id = '${{ inputs.connection-id }}';"
+          echo "[dry-run] DELETE FROM public.state WHERE connection_id = '$CONNECTION_ID';"
         else
-          bin/konduit.sh -n ${{ inputs.namespace }} -x -u $DATABASE_URL \
-            airbyte-${{ inputs.namespace }}-worker -- \
+          bin/konduit.sh -n "$NAMESPACE" -x -u $DATABASE_URL \
+            "airbyte-$NAMESPACE-worker" -- \
             psql -c "BEGIN;
                      DELETE FROM public.state \
-                     WHERE connection_id = '${{ inputs.connection-id }}';
+                     WHERE connection_id = '$CONNECTION_ID';
                      COMMIT;"
         fi
 
     - name: Verify state after reset
       shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry-run }}
+        NAMESPACE: ${{ inputs.namespace }}
+        CONNECTION_ID: ${{ inputs.connection-id }}
       run: |
-        if [ "${{ inputs.dry-run }}" = "true" ]; then
+        if [ "$DRY_RUN" = "true" ]; then
           echo "[dry-run] Skipping verify. No connection-id provided for testing."
         else
-          bin/konduit.sh -n ${{ inputs.namespace }} -x -u $DATABASE_URL \
-            airbyte-${{ inputs.namespace }}-worker -- \
+          bin/konduit.sh -n "$NAMESPACE" -x -u $DATABASE_URL \
+            "airbyte-$NAMESPACE-worker" -- \
             psql -c "SELECT * FROM public.state \
-                     WHERE connection_id = '${{ inputs.connection-id }}' \
+                     WHERE connection_id = '$CONNECTION_ID' \
                      ORDER BY created_at DESC;"
         fi

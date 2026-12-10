@@ -60,10 +60,14 @@ runs:
 
     - name: Set environment variables
       shell: bash
+      env:
+        TF_VARS_PATH: ${{ inputs.tf-vars-path }}
+        TF_VARS_FILENAME: ${{ inputs.tf-vars-filename }}
+        GLOBAL_CONFIG_PATH: ${{ inputs.global-config-path }}
       run: |
         # Load environment-specific configuration
-        source ${{ inputs.global-config-path }}/review.sh
-        tf_vars_file=${{ inputs.tf-vars-path }}/${{ inputs.tf-vars-filename }}
+        source "$GLOBAL_CONFIG_PATH/review.sh"
+        tf_vars_file="$TF_VARS_PATH/$TF_VARS_FILENAME"
         # Set Azure environment variables
         echo "NAMESPACE=$(jq -r '.namespace' ${tf_vars_file})" >> $GITHUB_ENV
         echo "using tf_vars_file $tf_vars_file"
@@ -93,6 +97,8 @@ runs:
       id: find-stale
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        SERVICE_NAME: ${{ inputs.service-name }}
+        REPO: ${{ inputs.github-repo }}
       shell: bash
       run: |
         set -euo pipefail
@@ -104,7 +110,7 @@ runs:
 
         prs=$(
           kubectl get deployments -n "$NAMESPACE" -o json |
-          jq -r --arg service_name "${{ inputs.service-name }}" '
+          jq -r --arg service_name "$SERVICE_NAME" '
             .items[]
             | select(
                 (.metadata.name | startswith($service_name + "-"))
@@ -128,7 +134,7 @@ runs:
 
         for pr in $prs; do
           pr_json=$(gh pr view "$pr" \
-            --repo "${{ inputs.github-repo }}" \
+            --repo "$REPO" \
             --json number,state,mergeable,title,url \
             2>/dev/null || true)
 

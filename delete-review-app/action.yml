@@ -57,8 +57,11 @@ runs:
     - name: Set terraform version
       id: set_env_var
       shell: bash
+      env:
+        TERRAFORM_BASE: ${{ inputs.terraform-base }}
+        TF_FILE: ${{ inputs.tf-file }}
       run: |
-        terraform_version=$(awk '/{/{f=/^terraform/;next}f' ${{ inputs.terraform-base }}/${{ inputs.tf-file }} | grep -o [0-9\.]*)
+        terraform_version=$(awk '/{/{f=/^terraform/;next}f' "$TERRAFORM_BASE/$TF_FILE" | grep -o [0-9\.]*)
         echo "TERRAFORM_VERSION=$terraform_version" >> $GITHUB_ENV
 
     - name: Use Terraform ${{ env.TERRAFORM_VERSION }}
@@ -107,15 +110,23 @@ runs:
 
     - name: Set Container Access Key
       shell: bash
+      env:
+        RESOURCE_GROUP_NAME: ${{ inputs.resource-group-name }}
+        STORAGE_ACCOUNT_NAME: ${{ inputs.storage-account-name }}
       run: |
-        TFSTATE_CONTAINER_ACCESS_KEY="$(az storage account keys list -g ${{ inputs.resource-group-name }} -n ${{ inputs.storage-account-name }} | jq -r '.[0].value')"
+        TFSTATE_CONTAINER_ACCESS_KEY="$(az storage account keys list -g "$RESOURCE_GROUP_NAME" -n "$STORAGE_ACCOUNT_NAME" | jq -r '.[0].value')"
         echo "::add-mask::$TFSTATE_CONTAINER_ACCESS_KEY"
         echo "TFSTATE_CONTAINER_ACCESS_KEY=$TFSTATE_CONTAINER_ACCESS_KEY" >> $GITHUB_ENV
 
     - name: Test for tf state file
       shell: bash
+      env:
+        CONTAINER_NAME: ${{ inputs.container-name }}
+        TFSTATE_CONTAINER_ACCESS_KEY: ${{ env.TFSTATE_CONTAINER_ACCESS_KEY }}
+        STORAGE_ACCOUNT_NAME: ${{ inputs.storage-account-name }}
+        TF_STATE_FILE: ${{ inputs.tf-state-file }}
       run: |
-        pr_state_file="$(az storage blob list -c ${{ inputs.container-name }} --account-key ${{ env.TFSTATE_CONTAINER_ACCESS_KEY }} --account-name ${{ inputs.storage-account-name }} --prefix ${{ inputs.tf-state-file }} --query '[].name' -o tsv)"
+        pr_state_file="$(az storage blob list -c "$CONTAINER_NAME" --account-key "$TFSTATE_CONTAINER_ACCESS_KEY" --account-name "$STORAGE_ACCOUNT_NAME" --prefix "$TF_STATE_FILE" --query '[].name' -o tsv)"
         if [ -n "$pr_state_file" ]; then
           echo "TF_STATE_EXISTS=true" >> $GITHUB_ENV
         fi
@@ -123,19 +134,24 @@ runs:
     - name: Delete tf state file
       if: env.TF_STATE_EXISTS == 'true'
       shell: bash
+      env:
+        STORAGE_ACCOUNT_NAME: ${{ inputs.storage-account-name }}
+        CONTAINER_NAME: ${{ inputs.container-name }}
+        TF_STATE_FILE: ${{ inputs.tf-state-file }}
+        TFSTATE_CONTAINER_ACCESS_KEY: ${{ env.TFSTATE_CONTAINER_ACCESS_KEY }}
       run: |
-        versions="$(az storage blob list --account-name ${{ inputs.storage-account-name }} -c ${{ inputs.container-name }} --prefix ${{ inputs.tf-state-file }} --include v --query '[].versionId' -o tsv)"
+        versions="$(az storage blob list --account-name "$STORAGE_ACCOUNT_NAME" -c "$CONTAINER_NAME" --prefix "$TF_STATE_FILE" --include v --query '[].versionId' -o tsv)"
         SAVEIFS=$IFS   # Save current IFS (Internal Field Separator)
         IFS=$'\n'      # Change IFS to newline char
         versions=($versions) # split the string into an array by the same name
         IFS=$SAVEIFS
-        az storage blob delete -c ${{ inputs.container-name }} --name ${{ inputs.tf-state-file }} \
-          --account-key ${{ env.TFSTATE_CONTAINER_ACCESS_KEY }} \
-          --account-name ${{ inputs.storage-account-name }}
+        az storage blob delete -c "$CONTAINER_NAME" --name "$TF_STATE_FILE" \
+          --account-key "$TFSTATE_CONTAINER_ACCESS_KEY" \
+          --account-name "$STORAGE_ACCOUNT_NAME"
         for i in "${versions[@]}"
         do
-          echo "Deleting Storage ${{ inputs.tf-state-file }} version $i"
-          az storage blob delete -c ${{ inputs.container-name }} --name ${{ inputs.tf-state-file }} --version-id $i \
-          --account-key ${{ env.TFSTATE_CONTAINER_ACCESS_KEY }} \
-          --account-name ${{inputs.storage-account-name }}
+          echo "Deleting Storage $TF_STATE_FILE version $i"
+          az storage blob delete -c "$CONTAINER_NAME" --name "$TF_STATE_FILE" --version-id $i \
+          --account-key "$TFSTATE_CONTAINER_ACCESS_KEY" \
+          --account-name "$STORAGE_ACCOUNT_NAME"
         done

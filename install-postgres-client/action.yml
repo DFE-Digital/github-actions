@@ -11,6 +11,8 @@ runs:
     - name: Install Postgres client
       shell: bash
       id: install_postgres_client
+      env:
+        VERSION: ${{ inputs.version }}
       run: |
         sudo dpkg --status postgresql-client-14 2>&1 && sudo apt-get --purge remove postgresql-client-14 || true
         sudo dpkg --status postgresql-client-15 2>&1 && sudo apt-get --purge remove postgresql-client-15 || true
@@ -20,6 +22,6 @@ runs:
         echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt ${RELEASE}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
         cat /etc/apt/sources.list.d/pgdg.list
         sudo apt-get update
-        sudo apt-get install -y postgresql-client-"${{inputs.version}}"
+        sudo apt-get install -y postgresql-client-"$VERSION"
         psql --version
         pg_dump --version

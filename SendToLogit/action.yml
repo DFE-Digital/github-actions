@@ -16,11 +16,15 @@ runs:
        - name: Send to Logit.io 
          shell: bash
          id: send
+         env:
+            LOGIT_API_KEY: ${{inputs.LOGIT-API-KEY}}
+            LOGTYPE: ${{inputs.logtype}}
+            JSON: ${{inputs.JSON }}
          run: |
             curl -i  \
-                 -H "ApiKey: ${{inputs.LOGIT-API-KEY}}"  \
+                 -H "ApiKey: $LOGIT_API_KEY"  \
                  -H "Content-Type: application/json"  \
-                 -H "LogType: ${{inputs.logtype}}"  \
+                 -H "LogType: $LOGTYPE"  \
                  https://api.logit.io/v2  \
-                 -d ${{inputs.JSON }}     
+                 -d "$JSON"     
 
