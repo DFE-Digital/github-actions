@@ -33,12 +33,23 @@ inputs:
     required: false
     default: ''
   backup-file:
-    description: Name of the backup file to restore. Must include the .gz extension if the remote file has it.
+    description: Name of the backup file to restore, as created by backup-postgres. Letters, digits, '.', '_' and '-' only, ending in .gz.
     required: true
 
 runs:
   using: composite
   steps:
+    - name: Validate backup file name
+      shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+      run: |
+        pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,96}\.gz$'
+        if [[ ! "$INPUT_BACKUP_FILE" =~ $pattern ]]; then
+          echo "::error::backup-file must start with a letter or digit, contain only letters, digits, '.', '_' or '-', be 100 characters or fewer, and end in .gz"
+          exit 1
+        fi
+
     - uses: azure/login@v3
       with:
         creds: ${{ inputs.azure-credentials }}
