@@ -16,7 +16,7 @@ Federated credentials must be set up to allow the action to authenticate to Azur
 - `azure-client-id`: Azure service principal or managed identity client ID when using OIDC
 - `azure-subscription-id`: Azure service principal or managed identity subscription ID when using OIDC
 - `azure-tenant-id`: Azure service principal or managed identity tenant ID when using OIDC
-- `backup-file`: Name of the source backup file that is being restored (Required)
+- `backup-file`: Name of the backup file to restore, as created by backup-postgres. Must start with a letter or digit, then letters, digits, '.', '_' or '-' only, be at most 100 characters, and end in .gz. (Required)
 
 ## Example
 
@@ -40,5 +40,5 @@ jobs:
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          backup-file: backup290224
+          backup-file: backup290224.sql.gz
 ```

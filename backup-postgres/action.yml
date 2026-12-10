@@ -33,7 +33,7 @@ inputs:
     required: false
     default: ''
   backup-file:
-    description: Name of the backup file
+    description: Name of the backup file. Letters, digits, '.', '_' and '-' only. The .gz extension is added to this name.
     required: true
   db-server-name:
     description: |
@@ -54,6 +54,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Validate backup file name
+      shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+      run: |
+        pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
+        if [[ ! "$INPUT_BACKUP_FILE" =~ $pattern ]]; then
+          echo "::error::backup-file must start with a letter or digit, contain only letters, digits, '.', '_' or '-', and be 100 characters or fewer"
+          exit 1
+        fi
+
     - uses: azure/login@v3
       with:
         creds: ${{ inputs.azure-credentials }}
@@ -115,6 +126,8 @@ runs:
 
     - name: Create compressed backup for aks env database and Upload Backup to Azure Storage
       shell: bash
+      env:
+        LOCAL_FILE: ${{ inputs.backup-file }}.gz
       run: |
         az config set extension.use_dynamic_install=yes_without_prompt
         az config set core.only_show_errors=true
@@ -150,9 +163,9 @@ runs:
               EXCLUDE_OPTS="$EXCLUDE_OPTS --exclude-table-data=$table"
             done
           fi
-          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x ${{ inputs.app-name }} -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f ${{ inputs.backup-file }}.gz
+          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x ${{ inputs.app-name }} -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f "$LOCAL_FILE"
           az storage azcopy blob upload --container database-backup \
-          --source ${{ inputs.backup-file }}.gz
+          --source "$LOCAL_FILE"
         fi
 
     - name: Backup Summary
