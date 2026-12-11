@@ -1,0 +1,44 @@
+name: Test Copilot CLI
+
+on:
+  push:
+    branches:
+      - rg-test
+
+permissions: {}
+
+jobs:
+  test-copilot-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check authentication secret
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the COPILOT_TOKEN repository secret to a PAT with Copilot Requests permission."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Install Copilot CLI
+        run: |
+          npm install --global @github/copilot
+          copilot --version
+
+      - name: Test a non-interactive prompt
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_TOKEN }}
+        run: |
+          response="$(copilot --prompt "Reply with exactly COPILOT_CLI_OK and nothing else. Do not use any tools." \
+            --deny-tool '*' --disable-builtin-mcps --no-ask-user --silent)"
+          printf '%s\n' "$response"
+          if ! grep -Fxq 'COPILOT_CLI_OK' <<< "$response"; then
+            echo "::error::Copilot CLI did not return the expected response."
+            exit 1
+          fi
