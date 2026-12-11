@@ -83,6 +83,8 @@ For listing, set `operation: list-backups`. For a regular restore, set `operatio
 
 The action and Makefile callers run the same scripts from this directory. A Makefile should fetch a **full commit SHA** of `DFE-Digital/github-actions` into a cache (the example repositories pin `POSTGRES_TOOLS_REF`), then set up Azure/Kubernetes credentials and call the scripts with their required environment variables.
 
+Rather than copying the recipes, service Makefiles can include `templates/Makefile-standard` from the fetched cache. Define the service variables (`NAMESPACE`, `DEPLOYMENT_NAME`, `SERVICE_SHORT`, `AZURE_RESOURCE_PREFIX`) and the `get-cluster-credentials` target, set `POSTGRES_TOOLS_REF` (a branch or tag) and add a rule that clones the repository to `$(POSTGRES_TOOLS_CACHE_DIR)` followed by `-include $(POSTGRES_TOOLS_CACHE_DIR)/postgres-tools/templates/Makefile-standard`. GNU make builds the missing include and restarts. Run `make postgres-tools-fetch` to refresh the cached copy. See `templates/Makefile-service-specific` and the consumer repositories for examples.
+
 The common operation flow is:
 
 1. `create-backup-secret.sh` with `STORAGE_ACCOUNT_NAME`, `CONTAINER_NAME`, `NAMESPACE`, `EXPIRY`, `SAS_PERMISSIONS`, and `BLOB_URL`.
