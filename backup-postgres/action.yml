@@ -126,11 +126,13 @@ runs:
 
     - name: Create compressed backup for aks env database and Upload Backup to Azure Storage
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         az config set extension.use_dynamic_install=yes_without_prompt
         az config set core.only_show_errors=true
 
-        BACKUP_FILE="${{ inputs.backup-file }}.gz"
+        BACKUP_FILE="$INPUT_BACKUP_FILE.gz"
         BLOB_NAME=$(basename "$BACKUP_FILE")
 
         echo "Checking if backup $BLOB_NAME already exists in Azure Blob Storage..."
@@ -161,9 +163,9 @@ runs:
               EXCLUDE_OPTS="$EXCLUDE_OPTS --exclude-table-data=$table"
             done
           fi
-          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x ${{ inputs.app-name }} -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f ${{ inputs.backup-file }}.gz
+          ./konduit.sh ${NAMESPACE_ARG} ${DB_SERVER_NAME_ARG} -t 7200 -x ${{ inputs.app-name }} -- pg_dump -E utf8 --clean --compress=1 --if-exists --no-owner --verbose --no-password $EXCLUDE_OPTS -f "$INPUT_BACKUP_FILE.gz"
           az storage azcopy blob upload --container database-backup \
-          --source ${{ inputs.backup-file }}.gz
+          --source "$INPUT_BACKUP_FILE.gz"
         fi
 
     - name: Backup Summary
@@ -176,9 +178,10 @@ runs:
         echo "  AT : ${NOW}" >> $GITHUB_STEP_SUMMARY
         echo '  DB SERVER: ${{ env.DB_SERVER  }}' >> $GITHUB_STEP_SUMMARY
         echo '  STORAGE ACCOUNT: ${{ inputs.storage-account }}' >> $GITHUB_STEP_SUMMARY
-        echo '  FILENAME: ${{ inputs.backup-file }}.gz' >> $GITHUB_STEP_SUMMARY
+        echo "  FILENAME: $INPUT_BACKUP_FILE.gz" >> $GITHUB_STEP_SUMMARY
       env:
         DB_SERVER: ${{ inputs.db-server-name || 'default for app'   }}
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
 
 
 

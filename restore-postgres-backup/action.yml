@@ -111,31 +111,37 @@ runs:
 
     - name: Download Backup from Azure Storage
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         az config set extension.use_dynamic_install=yes_without_prompt
         az config set core.only_show_errors=true
         az storage azcopy blob download --container database-backup \
-        --source ${{ inputs.backup-file }} --destination ${{ inputs.backup-file }}
+        --source "$INPUT_BACKUP_FILE" --destination "$INPUT_BACKUP_FILE"
 
     - name: Restore backup to aks env database
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         if [[ -n "${{ inputs.namespace }}" ]]; then
           NAMESPACE_ARG="-n ${{ inputs.namespace }}"
         fi
-        COMPRESS=$( file --brief ${{ inputs.backup-file }} | grep -ic compressed || true )
+        COMPRESS=$( file --brief "$INPUT_BACKUP_FILE" | grep -ic compressed || true )
         if [[ $COMPRESS -gt 0 ]]; then
           COMPRESS_ARG=-c
         fi
 
-        ./konduit.sh ${NAMESPACE_ARG} -i ${{ inputs.backup-file }} ${COMPRESS_ARG} -t 7200 -x ${{ inputs.app-name }} -- psql
+        ./konduit.sh ${NAMESPACE_ARG} -i "$INPUT_BACKUP_FILE" ${COMPRESS_ARG} -t 7200 -x ${{ inputs.app-name }} -- psql
 
     - name: Restore Summary
       if: success()
       shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
       run: |
         NOW=$(TZ=Europe/London date +"%F %R")
         echo 'RESTORE SUCCESSFUL!' >> $GITHUB_STEP_SUMMARY
         echo '  APP: ${{ inputs.app-name }}' >> $GITHUB_STEP_SUMMARY
-        echo '  BACKUP FILE RESTORED: ${{ inputs.storage-account }} / database-backup / ${{ inputs.backup-file }}' >> $GITHUB_STEP_SUMMARY
+        echo "  BACKUP FILE RESTORED: ${{ inputs.storage-account }} / database-backup / $INPUT_BACKUP_FILE" >> $GITHUB_STEP_SUMMARY
         echo "  AT : ${NOW}" >> $GITHUB_STEP_SUMMARY
