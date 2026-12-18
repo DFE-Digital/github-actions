@@ -34,4 +34,3 @@ jobs:
           environment: ${{ env.DEPLOY_ENV }}
           teams-webhook-url: ${{ secrets.TEAMS_WEBHOOK_URL }}
           service: ${{ vars.TEAMS_MSG_SERVICE_NAME || github.repository }}
-
