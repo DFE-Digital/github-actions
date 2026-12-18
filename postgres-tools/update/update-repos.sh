@@ -2,9 +2,14 @@
 # Copies postgresql-*.yml workflow templates into each repo's .github/workflows folder,
 # replaces the postgres-tools stub block in each repo's Makefile, then commits and
 # pushes the changes on the given branch.
-# Usage: update-repos.sh -b <branch> -m <commit message>
-# Repos are listed one per line in repos.csv (next to this script) and resolved as sibling
+# Usage: update-repos.sh -b <branch> -m <commit message> [-s]
+# The branch is created from the latest default branch of origin if it does not already
+# exist. With -s, all commits on the branch since the default branch are squashed into
+# one commit (using the commit message) and the branch is force-pushed (with lease).
+# Repos are listed in repos.csv (header: repo,test_env) next to this script and resolved as sibling
 # folders of this repository, or under BASE_DIR if set.
+# Prints changed (successfully pushed), unchanged and failed repos at the end.
+# Continues after repository failures and exits nonzero if any repo failed.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,16 +21,18 @@ STUB_END="# end postgres-tools-stub.tpl"
 BASE_DIR="${BASE_DIR:-$(cd "${SCRIPT_DIR}/../../.." && pwd)}"
 
 usage() {
-  echo "Usage: $0 -b <branch> -m <commit message>" >&2
+  echo "Usage: $0 -b <branch> -m <commit message> [-s]" >&2
   exit 1
 }
 
 BRANCH=""
 MESSAGE=""
-while getopts "b:m:" opt; do
+SQUASH=0
+while getopts "b:m:s" opt; do
   case "${opt}" in
     b) BRANCH="${OPTARG}" ;;
     m) MESSAGE="${OPTARG}" ;;
+    s) SQUASH=1 ;;
     *) usage ;;
   esac
 done
@@ -98,29 +105,32 @@ update_makefile() {
   rm -f "${tmp}"
 }
 
-# "|| [[ -n ${repo} ]]" handles a final line without a trailing newline
-while IFS= read -r repo || [[ -n "${repo}" ]]; do
-  repo="${repo%%,*}"
-  repo="${repo//[$'\r ']/}"
-  [[ -n "${repo}" ]] || continue
-
+update_repo() (
+  set -e
+  repo="$1"
   repo_dir="${BASE_DIR}/${repo}"
   if [[ ! -d "${repo_dir}/.git" ]]; then
-    echo "WARNING: ${repo_dir} is not a git repository, skipping" >&2
-    continue
+    echo "ERROR: ${repo_dir} is not a git repository" >&2
+    exit 1
   fi
 
   echo "==> ${repo}"
 
+  default_branch="$(git -C "${repo_dir}" ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }')"
+  if [[ -z "${default_branch}" ]]; then
+    echo "ERROR: could not determine default branch of ${repo}" >&2
+    exit 1
+  fi
+  git -C "${repo_dir}" fetch origin
+
   current="$(git -C "${repo_dir}" rev-parse --abbrev-ref HEAD)"
   if [[ "${current}" != "${BRANCH}" ]]; then
-    git -C "${repo_dir}" fetch origin
     if git -C "${repo_dir}" show-ref --verify --quiet "refs/heads/${BRANCH}"; then
       git -C "${repo_dir}" checkout "${BRANCH}"
     elif git -C "${repo_dir}" show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
       git -C "${repo_dir}" checkout -b "${BRANCH}" --track "origin/${BRANCH}"
     else
-      git -C "${repo_dir}" checkout -b "${BRANCH}"
+      git -C "${repo_dir}" checkout -b "${BRANCH}" --no-track "origin/${default_branch}"
     fi
   fi
 
@@ -139,15 +149,72 @@ while IFS= read -r repo || [[ -n "${repo}" ]]; do
   done
   if [[ -z "${makefile}" ]]; then
     echo "WARNING: no Makefile found in ${repo_dir}" >&2
-  elif update_makefile "${makefile}"; then
+  else
+    update_makefile "${makefile}"
     git -C "${repo_dir}" add -- "${makefile}"
   fi
 
-  if git -C "${repo_dir}" diff --cached --quiet; then
-    echo "No changes to commit"
-    continue
+  committed=0
+  if ! git -C "${repo_dir}" diff --cached --quiet; then
+    git -C "${repo_dir}" commit -m "${MESSAGE}"
+    committed=1
   fi
 
-  git -C "${repo_dir}" commit -m "${MESSAGE}"
-  git -C "${repo_dir}" push -u origin "${BRANCH}"
+  squashed=0
+  if [[ "${SQUASH}" -eq 1 ]]; then
+    base="$(git -C "${repo_dir}" merge-base HEAD "origin/${default_branch}")"
+    if [[ "$(git -C "${repo_dir}" rev-list --count "${base}..HEAD")" -gt 1 ]]; then
+      git -C "${repo_dir}" reset --soft "${base}"
+      git -C "${repo_dir}" commit -m "${MESSAGE}"
+      squashed=1
+    fi
+  fi
+
+  if [[ ${committed} -eq 0 && ${squashed} -eq 0 ]]; then
+    echo "No changes to commit"
+    exit 10
+  fi
+
+  if [[ ${squashed} -eq 1 ]]; then
+    # History was rewritten, so the remote branch (if any) needs a forced update
+    git -C "${repo_dir}" push --force-with-lease -u origin "${BRANCH}"
+  else
+    git -C "${repo_dir}" push -u origin "${BRANCH}"
+  fi
+)
+
+changed=()
+unchanged=()
+failed=()
+
+# "|| [[ -n ${repo} ]]" handles a final line without a trailing newline
+while IFS=, read -r repo test_env || [[ -n "${repo}" ]]; do
+  repo="${repo//[$'\r ']/}"
+  test_env="${test_env%$'\r'}"
+  [[ -n "${repo}" ]] || continue
+  [[ "${repo}" == repo && "${test_env}" == test_env ]] && continue
+
+  # Do not call update_repo in a conditional: that disables Bash errexit inside it.
+  set +e
+  update_repo "${repo}" < /dev/null
+  status=$?
+  set -e
+  case "${status}" in
+    0) changed+=("${repo}") ;;
+    10) unchanged+=("${repo}") ;;
+    *)
+      echo "ERROR: ${repo} failed (exit ${status}); continuing" >&2
+      failed+=("${repo}")
+      ;;
+  esac
 done < "${REPOS_FILE}"
+
+printf '\nRepository update report\n'
+printf 'Changed (pushed): %d\n' "${#changed[@]}"
+for repo in "${changed[@]}"; do printf '  %s\n' "${repo}"; done
+printf 'Unchanged: %d\n' "${#unchanged[@]}"
+for repo in "${unchanged[@]}"; do printf '  %s\n' "${repo}"; done
+printf 'Failed: %d\n' "${#failed[@]}"
+for repo in "${failed[@]}"; do printf '  %s\n' "${repo}"; done
+
+[[ ${#failed[@]} -eq 0 ]]

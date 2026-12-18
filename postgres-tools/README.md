@@ -1,5 +1,25 @@
 # PostgreSQL Tools
 
+## Updating and testing consumer repositories
+
+List consumer repositories in `update/repos.csv` with the header `repo,test_env`,
+followed by one repository folder name and test environment per row. Both scripts
+resolve repositories as siblings of this repository, or under `BASE_DIR` if set.
+
+- `./postgres-tools/update/update-repos.sh -b <branch> -m "<message>" [-s]`
+  updates workflows and the Makefile stub, commits and pushes. The `test_env`
+  column is ignored by the updater.
+- `./postgres-tools/update/test-repos.sh` runs
+  `make <test_env> postgres-tools-action-inputs` from each repository root.
+  Output must contain exactly one assignment for each of `cluster_name`,
+  `cluster_rg`, `namespace`, `storage_account_name`, `deployment_name`,
+  `db_tools_pod_name`, and `container_name`, with no empty or whitespace-only
+  values or additional output.
+
+The test script reports passed and failed repositories, continues after failures,
+and exits nonzero if any repository fails. It invokes the consumer Makefile, so
+any prerequisites or side effects defined there will also run.
+
 Back up, list, and restore PostgreSQL databases using a temporary tools pod in AKS. The scripts in `scripts/` are shared by this composite action and the Makefile integrations in the consumer repositories.
 
 Supported operations:
