@@ -8,7 +8,7 @@
 POSTGRES_TOOLS_REF ?= 3186-pod-backup-make-generic
 POSTGRES_TOOLS_REPOSITORY ?= https://github.com/DFE-Digital/github-actions.git
 POSTGRES_TOOLS_CACHE_DIR ?= $(CURDIR)/tmp/infra
-POSTGRES_TOOLS_MAKEFILE = $(POSTGRES_TOOLS_CACHE_DIR)/postgres-tools/templates/postgres-tools.mk
+POSTGRES_TOOLS_MAKEFILE = $(POSTGRES_TOOLS_CACHE_DIR)/postgres-tools/makefile/postgres-tools.mk
 
 # Only fetch when a postgres tools goal is requested, otherwise use the cached copy if present
 ifneq ($(filter aks_db_job_% postgres-tools-%,$(MAKECMDGOALS)),)
