@@ -1,4 +1,5 @@
 ##############################################################################
+# start postgres-tools-stub.tpl
 # Postgres tools (backup, restore, interactive), shared recipes from DFE-Digital/github-actions, start
 # This stub file sets up the necessary environment and fetches the postgres-tools makefile from the specified repository and branch.
 # It is intended to be included in a Makefile to provide the necessary targets and recipes for PostgreSQL operations.
@@ -20,5 +21,5 @@ endif
 -include $(POSTGRES_TOOLS_MAKEFILE)
 
 ##############################################################################
-# Postgres tools (backup, restore, interactive), shared recipes from DFE-Digital/github-actions, end
+# end postgres-tools-stub.tpl
 ##############################################################################
