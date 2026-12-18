@@ -5,8 +5,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPOS_FILE="${SCRIPT_DIR}/repos.csv"
 BASE_DIR="${BASE_DIR:-$(cd "${SCRIPT_DIR}/../../.." && pwd)}"
+# Change this directory to save reports elsewhere.
+REPORT_DIR="${SCRIPT_DIR}/reports"
 
 [[ -f "${REPOS_FILE}" ]] || { echo "ERROR: ${REPOS_FILE} not found" >&2; exit 1; }
+mkdir -p "${REPORT_DIR}"
+REPORT_FILE="$(mktemp "${REPORT_DIR}/test-repos-$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX.txt")"
 output="$(mktemp)"
 trap 'rm -f "${output}"' EXIT
 
@@ -21,7 +25,7 @@ test_repo() {
     return 1
   fi
 
-  if ! (cd "${repo_dir}" && make "${test_env}" postgres-tools-action-inputs) > "${output}"; then
+  if ! (cd "${repo_dir}" && make -s "${test_env}" postgres-tools-action-inputs) > "${output}"; then
     echo "ERROR: make failed for $1 (${test_env})" >&2
     cat "${output}" >&2
     return 1
@@ -64,9 +68,12 @@ while IFS=, read -r repo test_env || [[ -n "${repo}" ]]; do
   fi
 done < "${REPOS_FILE}"
 
-printf '\nRepository test report\n'
-printf 'Passed: %d\n' "${#passed[@]}"
-for repo in "${passed[@]}"; do printf '  %s\n' "${repo}"; done
-printf 'Failed: %d\n' "${#failed[@]}"
-for repo in "${failed[@]}"; do printf '  %s\n' "${repo}"; done
+{
+  printf '\nRepository test report\n'
+  printf 'Passed: %d\n' "${#passed[@]}"
+  for repo in "${passed[@]}"; do printf '  %s\n' "${repo}"; done
+  printf 'Failed: %d\n' "${#failed[@]}"
+  for repo in "${failed[@]}"; do printf '  %s\n' "${repo}"; done
+} | tee "${REPORT_FILE}"
+printf 'Report saved to: %s\n' "${REPORT_FILE}"
 [[ ${#failed[@]} -eq 0 ]]

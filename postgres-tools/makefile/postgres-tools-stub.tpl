@@ -6,6 +6,21 @@
 # Do not edit this section directly; it is a stub for including the postgres-tools makefile.
 ##############################################################################
 
+##############################################################################
+# This section updates values if they are not already set and will be
+# service specific.
+# Overide these by adding at the top of the Makefile with explicit sets if needed.
+# DO NOT UPDATE HERE!
+# eg NAMESPACE = $(shell jq -r '.namespace' terraform/application/config/$(CONFIG)/variables.tfvars.json)
+##############################################################################
+
+NAMESPACE ?= $(shell jq -r '.namespace' terraform/application/config/$(CONFIG).tfvars.json)
+AZURE_RESOURCE_PREFIX ?= $(RESOURCE_NAME_PREFIX)
+# We're ignoring PR deployment names with this config at present, other recipes derive via  ${SERVICE_NAME}-${DSUFFIX} where PR is added
+DEPLOYMENT_NAME ?= ${SERVICE_NAME}-${CONFIG}
+
+##############################################################################
+
 POSTGRES_TOOLS_REF ?= 3186-pod-backup-make-generic
 POSTGRES_TOOLS_REPOSITORY ?= https://github.com/DFE-Digital/github-actions.git
 POSTGRES_TOOLS_CACHE_DIR ?= $(CURDIR)/tmp/infra

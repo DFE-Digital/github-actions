@@ -9,6 +9,10 @@ resolve repositories as siblings of this repository, or under `BASE_DIR` if set.
 - `./postgres-tools/update/update-repos.sh -b <branch> -m "<message>" [-s]`
   updates workflows and the Makefile stub, commits and pushes. The `test_env`
   column is ignored by the updater.
+  Its summary is saved to a date-stamped `update-repos-*.txt` file next to the
+  script and displayed in the terminal. Edit `REPORT_DIR` in
+  `update/update-repos.sh` to change the folder; it is created if needed, and
+  each run creates a separate report.
 - `./postgres-tools/update/test-repos.sh` runs
   `make <test_env> postgres-tools-action-inputs` from each repository root.
   Output must contain exactly one assignment for each of `cluster_name`,
@@ -17,7 +21,11 @@ resolve repositories as siblings of this repository, or under `BASE_DIR` if set.
   values or additional output.
 
 The test script reports passed and failed repositories, continues after failures,
-and exits nonzero if any repository fails. It invokes the consumer Makefile, so
+and exits nonzero if any repository fails. It also saves the summary to a
+date-stamped `test-repos-*.txt` file next to the script and prints its path.
+Edit `REPORT_DIR` in `update/test-repos.sh` to change the output folder; the
+folder is created if needed. Each run creates a separate report.
+It invokes the consumer Makefile, so
 any prerequisites or side effects defined there will also run.
 
 Back up, list, and restore PostgreSQL databases using a temporary tools pod in AKS. The scripts in `scripts/` are shared by this composite action and the Makefile integrations in the consumer repositories.

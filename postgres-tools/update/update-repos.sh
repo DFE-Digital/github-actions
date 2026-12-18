@@ -19,6 +19,8 @@ STUB_FILE="${SCRIPT_DIR}/../makefile/postgres-tools-stub.tpl"
 STUB_START="# start postgres-tools-stub.tpl"
 STUB_END="# end postgres-tools-stub.tpl"
 BASE_DIR="${BASE_DIR:-$(cd "${SCRIPT_DIR}/../../.." && pwd)}"
+# Change this directory to save reports elsewhere.
+REPORT_DIR="${SCRIPT_DIR}/reports"
 
 usage() {
   echo "Usage: $0 -b <branch> -m <commit message> [-s]" >&2
@@ -47,6 +49,8 @@ if [[ ${#templates[@]} -eq 0 ]]; then
   echo "ERROR: no postgresql-*.yml files found in ${TEMPLATES_DIR}" >&2
   exit 1
 fi
+mkdir -p "${REPORT_DIR}"
+REPORT_FILE="$(mktemp "${REPORT_DIR}/update-repos-$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX.txt")"
 
 # Replaces the block between the stub start/end delimiters with the contents of the stub
 # file, which itself contains the delimiters. The delimiters are the start line with the
@@ -209,12 +213,15 @@ while IFS=, read -r repo test_env || [[ -n "${repo}" ]]; do
   esac
 done < "${REPOS_FILE}"
 
-printf '\nRepository update report\n'
-printf 'Changed (pushed): %d\n' "${#changed[@]}"
-for repo in "${changed[@]}"; do printf '  %s\n' "${repo}"; done
-printf 'Unchanged: %d\n' "${#unchanged[@]}"
-for repo in "${unchanged[@]}"; do printf '  %s\n' "${repo}"; done
-printf 'Failed: %d\n' "${#failed[@]}"
-for repo in "${failed[@]}"; do printf '  %s\n' "${repo}"; done
+{
+  printf '\nRepository update report\n'
+  printf 'Changed (pushed): %d\n' "${#changed[@]}"
+  for repo in "${changed[@]}"; do printf '  %s\n' "${repo}"; done
+  printf 'Unchanged: %d\n' "${#unchanged[@]}"
+  for repo in "${unchanged[@]}"; do printf '  %s\n' "${repo}"; done
+  printf 'Failed: %d\n' "${#failed[@]}"
+  for repo in "${failed[@]}"; do printf '  %s\n' "${repo}"; done
+} | tee "${REPORT_FILE}"
+printf 'Report saved to: %s\n' "${REPORT_FILE}"
 
 [[ ${#failed[@]} -eq 0 ]]
