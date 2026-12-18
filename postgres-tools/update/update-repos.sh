@@ -2,7 +2,8 @@
 # Copies postgresql-*.yml workflow templates into each repo's .github/workflows folder,
 # replaces the postgres-tools stub block in each repo's Makefile, then commits and
 # pushes the changes on the given branch.
-# Usage: update-repos.sh -b <branch> -m <commit message> [-s]
+# Usage: update-repos.sh -b <branch> -m <commit message> [-s] [-p]
+# With -p, create/update an open PR using pull-request.md and an existing DevOps label.
 # The branch is created from the latest default branch of origin if it does not already
 # exist. With -s, all commits on the branch since the default branch are squashed into
 # one commit (using the commit message) and the branch is force-pushed (with lease).
@@ -15,6 +16,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATES_DIR="${SCRIPT_DIR}/../templates"
 REPOS_FILE="${SCRIPT_DIR}/repos.csv"
+PR_FILE="${SCRIPT_DIR}/pull-request.md"
 STUB_FILE="${SCRIPT_DIR}/../makefile/postgres-tools-stub.tpl"
 STUB_START="# start postgres-tools-stub.tpl"
 STUB_END="# end postgres-tools-stub.tpl"
@@ -23,18 +25,20 @@ BASE_DIR="${BASE_DIR:-$(cd "${SCRIPT_DIR}/../../.." && pwd)}"
 REPORT_DIR="${SCRIPT_DIR}/reports"
 
 usage() {
-  echo "Usage: $0 -b <branch> -m <commit message> [-s]" >&2
+  echo "Usage: $0 -b <branch> -m <commit message> [-s] [-p]" >&2
   exit 1
 }
 
 BRANCH=""
 MESSAGE=""
 SQUASH=0
-while getopts "b:m:s" opt; do
+CREATE_PR=0
+while getopts "b:m:sp" opt; do
   case "${opt}" in
     b) BRANCH="${OPTARG}" ;;
     m) MESSAGE="${OPTARG}" ;;
     s) SQUASH=1 ;;
+    p) CREATE_PR=1 ;;
     *) usage ;;
   esac
 done
@@ -42,6 +46,14 @@ done
 [[ -n "${BRANCH}" && -n "${MESSAGE}" ]] || usage
 [[ -f "${STUB_FILE}" ]] || { echo "ERROR: ${STUB_FILE} not found" >&2; exit 1; }
 [[ -f "${REPOS_FILE}" ]] || { echo "ERROR: ${REPOS_FILE} not found" >&2; exit 1; }
+if [[ "${CREATE_PR}" -eq 1 ]]; then
+  command -v gh > /dev/null || { echo "ERROR: gh is required for -p" >&2; exit 1; }
+  [[ -f "${PR_FILE}" ]] || { echo "ERROR: ${PR_FILE} not found" >&2; exit 1; }
+  PR_TITLE="$(head -n 1 "${PR_FILE}")"
+  PR_TITLE="${PR_TITLE%$'\r'}"
+  [[ "${PR_TITLE}" =~ [^[:space:]] ]] || { echo "ERROR: ${PR_FILE} must start with a PR title" >&2; exit 1; }
+  PR_BODY="$(tail -n +2 "${PR_FILE}")"
+fi
 
 shopt -s nullglob
 templates=("${TEMPLATES_DIR}"/postgresql-*.yml)
@@ -108,6 +120,22 @@ update_makefile() {
   cat "${tmp}" > "${makefile}"
   rm -f "${tmp}"
 }
+
+update_pull_request() (
+  cd "${repo_dir}"
+  label="$(gh label list --limit 1000 --json name --jq '[.[] | select(.name | ascii_downcase == "devops")][0].name // empty')"
+  if [[ -z "${label}" ]]; then
+    echo "ERROR: no existing devops label (case-insensitive) found for ${repo}" >&2
+    exit 1
+  fi
+  pr_number="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+  if [[ -n "${pr_number}" ]]; then
+    gh pr edit "${pr_number}" --title "${PR_TITLE}" --body "${PR_BODY}" --add-label "${label}"
+  else
+    gh pr create --head "${BRANCH}" --base "${default_branch}" \
+      --title "${PR_TITLE}" --body "${PR_BODY}" --label "${label}"
+  fi
+)
 
 update_repo() (
   set -e
@@ -176,6 +204,10 @@ update_repo() (
 
   if [[ ${committed} -eq 0 && ${squashed} -eq 0 ]]; then
     echo "No changes to commit"
+    if [[ "${CREATE_PR}" -eq 1 ]]; then
+      git -C "${repo_dir}" push -u origin "${BRANCH}"
+      update_pull_request
+    fi
     exit 10
   fi
 
@@ -184,6 +216,9 @@ update_repo() (
     git -C "${repo_dir}" push --force-with-lease -u origin "${BRANCH}"
   else
     git -C "${repo_dir}" push -u origin "${BRANCH}"
+  fi
+  if [[ "${CREATE_PR}" -eq 1 ]]; then
+    update_pull_request
   fi
 )
 

@@ -6,13 +6,21 @@ List consumer repositories in `update/repos.csv` with the header `repo,test_env`
 followed by one repository folder name and test environment per row. Both scripts
 resolve repositories as siblings of this repository, or under `BASE_DIR` if set.
 
-- `./postgres-tools/update/update-repos.sh -b <branch> -m "<message>" [-s]`
+- `./postgres-tools/update/update-repos.sh -b <branch> -m "<message>" [-s] [-p]`
   updates workflows and the Makefile stub, commits and pushes. The `test_env`
   column is ignored by the updater.
   Its summary is saved to a date-stamped `update-repos-*.txt` file next to the
   script and displayed in the terminal. Edit `REPORT_DIR` in
   `update/update-repos.sh` to change the folder; it is created if needed, and
   each run creates a separate report.
+  Add `-p` to create a PR or update the branch's existing open PR, including
+  when no new file changes are needed. The first line of `update/pull-request.md`
+  supplies the title; the remaining lines supply the description verbatim.
+  This requires authenticated `gh` access. The PR receives an existing label
+  matching `devops` case-insensitively (for example `DevOps`); labels are never
+  created. Missing labels or GitHub failures mark the repository as failed.
+  Repositories with only PR metadata updates remain in the unchanged category
+  of the report.
 - `./postgres-tools/update/test-repos.sh` runs
   `make <test_env> postgres-tools-action-inputs` from each repository root.
   Output must contain exactly one assignment for each of `cluster_name`,
