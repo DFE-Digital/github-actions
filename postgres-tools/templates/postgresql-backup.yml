@@ -17,7 +17,7 @@ jobs:
   backup:
     name: PostgreSQL Backup
     runs-on: ubuntu-latest
-    concurrency: backup_restore_action_${{ inputs.environment }}
+    concurrency: backup_restore_action_${{ inputs.environment || 'production' }}
 
     environment:
       name: ${{ inputs.environment || 'production' }}
