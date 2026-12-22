@@ -1,0 +1,144 @@
+name: PostgreSQL Pod-based Restore Backup
+
+description: >
+  Restore PostgreSQL backups using a temporary
+  db-tools pod running inside AKS.
+
+inputs:
+  azure-client-id:
+    description: Azure client ID
+    required: true
+
+  azure-subscription-id:
+    description: Azure subscription ID
+    required: true
+
+  azure-tenant-id:
+    description: Azure tenant ID
+    required: true
+
+  environment:
+    description: Environment to deploy to
+    required: true
+
+  backup-file:
+    description: Backup file to restore
+    required: true
+
+  destination-server:
+    description: Target PostgreSQL server for restore-custom
+    required: false
+
+  destination-database:
+    description: Target PostgreSQL database for restore-custom
+    required: false
+
+  teams-webhook-url:
+    description: Valid webhook for the destination teams channel
+    required: false
+
+  service:
+    description: Name of service, used in teams notification messages
+    required: false
+
+runs:
+  using: composite
+
+  steps:
+    - name: Validate backup file name
+      shell: bash
+      env:
+        INPUT_BACKUP_FILE: ${{ inputs.backup-file }}
+      run: |
+        echo "Validating backup file name: ${INPUT_BACKUP_FILE}"
+        pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,96}\.gz$'
+        if [[ ! "$INPUT_BACKUP_FILE" =~ $pattern ]]; then
+          echo "::error::backup-file must start with a letter or digit, contain only letters, digits, '.', '_' or '-', be 100 characters or fewer, and end in .gz"
+          exit 1
+        fi
+
+    - name: Validate destination-database
+      shell: bash
+      env:
+        INPUT_DESTINATION_DATABASE: ${{ inputs.destination-database }}
+      run: |
+        echo "Validating destination-database: ${INPUT_DESTINATION_DATABASE}"
+        pattern='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+        if [[ -n "$INPUT_DESTINATION_DATABASE" && ! "$INPUT_DESTINATION_DATABASE" =~ $pattern ]]; then
+          echo "::error::destination-database must start with a letter or digit, contain only lowercase letters, digits, or '-', and be 63 characters or fewer"
+          exit 1
+        fi
+
+    - name: Validate destination-server
+      shell: bash
+      env:
+        INPUT_DESTINATION_SERVER: ${{ inputs.destination-server }}
+      run: |
+        echo "Validating destination-server: ${INPUT_DESTINATION_SERVER}"
+        pattern='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+        if [[ -n "$INPUT_DESTINATION_SERVER" && ! "$INPUT_DESTINATION_SERVER" =~ $pattern ]]; then
+          echo "::error::destination-server must start with a letter or digit, contain only lowercase letters, digits, or '-', and be 63 characters or fewer"
+          exit 1
+        fi
+
+    - uses: actions/checkout@v7
+
+    - uses: azure/login@v3
+      with:
+        client-id:  ${{ inputs.azure-client-id }}
+        tenant-id: ${{ inputs.azure-tenant-id }}
+        subscription-id: ${{ inputs.azure-subscription-id }}
+
+    - name: Install kubectl
+      uses: DFE-Digital/github-actions/set-kubectl@master
+
+    - name: Set kubelogin environment
+      uses: DFE-Digital/github-actions/set-kubelogin-environment@master
+      with:
+        azure-client-id: ${{ inputs.azure-client-id }}
+        azure-subscription-id: ${{ inputs.azure-subscription-id }}
+        azure-tenant-id: ${{ inputs.azure-tenant-id }}
+
+    - name: Postgres Restore
+      shell: bash
+      env:
+        RESTORE_ENVIRONMENT: ${{ inputs.environment }}
+        DESTINATION_DATABASE: ${{ inputs.destination-database }}
+        DESTINATION_SERVER: ${{ inputs.destination-server }}
+        BACKUP_FILE: ${{ inputs.backup-file }}
+      run: |
+        echo backup-file: ${BACKUP_FILE}
+
+        if [[ -n "${DESTINATION_DATABASE}" && -n "${DESTINATION_SERVER}" ]]; then
+          echo destination-database: ${DESTINATION_DATABASE}
+          echo destination-server: ${DESTINATION_SERVER}
+
+          make ci "${RESTORE_ENVIRONMENT}" aks_db_job_restore_custom \
+            DESTINATION_SERVER="${DESTINATION_SERVER}" \
+            DESTINATION_DATABASE="${DESTINATION_DATABASE}" \
+            RESTORE_FILE="${BACKUP_FILE}"
+        else
+          echo standard restore will be used
+          make ci "${RESTORE_ENVIRONMENT}" aks_db_job_restore \
+            RESTORE_FILE="${BACKUP_FILE}"
+        fi
+
+    - name: Notify teams channel on job failure
+      if: ${{ failure() }}
+      uses: DFE-Digital/github-actions/send-to-teams-channel@master
+      with:
+        teams-webhook-url: ${{ inputs.teams-webhook-url }}
+        title: Postgres Restore Failed
+        service: ${{ inputs.service }}
+        message: |
+          The PostgreSQL Restore of ${{ inputs.environment }} has failed
+
+    - name: Notify teams channel on workflow success
+      if: ${{ success() }}
+      uses: DFE-Digital/github-actions/send-to-teams-channel@master
+      with:
+        teams-webhook-url: ${{ inputs.teams-webhook-url }}
+        title: Postgres Restore Succeeded
+        service: ${{ inputs.service }}
+        message: |
+          The PostgreSQL Restore of ${{ inputs.environment }} completed successfully
