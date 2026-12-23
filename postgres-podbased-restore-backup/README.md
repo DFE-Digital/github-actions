@@ -1,6 +1,6 @@
 # PostgreSQL Pod-based Restore Backup
 
-Restore a PostgreSQL backup using a temporary db-tools pod running inside AKS. The action runs one of two targets in the calling repository's Makefile (see [Using the scripts from Makefiles](#using-the-scripts-from-makefiles)):
+Restore a PostgreSQL backup using a temporary db-tools pod running inside AKS. The action runs one of two targets in the calling repository's Makefile (see [postgres-tools.md](https://github.com/DFE-Digital/teacher-services-cloud/devops-scripts/makefiles/postgres-tools.md)).
 
 - **Custom restore** - when both `destination-server` and `destination-database` are non-empty: `make ci <environment> aks_db_job_restore_custom DESTINATION_SERVER=<server> DESTINATION_DATABASE=<database>`. The target server and database must already exist.
 - **Standard restore** - otherwise: `make ci <environment> aks_db_job_restore`, which restores to the database configured in the application's deployment.

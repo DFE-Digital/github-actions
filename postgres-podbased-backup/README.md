@@ -1,6 +1,6 @@
 # PostgreSQL Pod-based Backup
 
-Create a PostgreSQL backup using a temporary db-tools pod running inside AKS. The action runs `make ci <environment> aks_db_job_backup` in the calling repository, so the caller's Makefile must provide the `ci` and `aks_db_job_backup` targets (see [Using the scripts from Makefiles](#using-the-scripts-from-makefiles)).
+Create a PostgreSQL backup using a temporary db-tools pod running inside AKS. The action runs `make ci <environment> aks_db_job_backup` in the calling repository, so the caller's Makefile must provide the `ci` and `aks_db_job_backup` targets (see [postgres-tools.md](https://github.com/DFE-Digital/teacher-services-cloud/devops-scripts/makefiles/postgres-tools.md)).
 
 The pod creates the backup inside the Azure data plane and uploads it to Azure Blob Storage. The operation scripts clean up the pod and SAS secret when they complete.
 

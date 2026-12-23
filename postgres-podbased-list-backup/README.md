@@ -1,6 +1,6 @@
 # PostgreSQL Pod-based List Backups
 
-List the PostgreSQL backup files held in Azure Blob Storage using a temporary db-tools pod running inside AKS. The action runs `make ci <environment> aks_db_job_list_backups` in the calling repository, so the caller's Makefile must provide the `ci` and `aks_db_job_list_backups` targets (see [Using the scripts from Makefiles](#using-the-scripts-from-makefiles)).
+List the PostgreSQL backup files held in Azure Blob Storage using a temporary db-tools pod running inside AKS. The action runs `make ci <environment> aks_db_job_list_backups` in the calling repository, so the caller's Makefile must provide the `ci` and `aks_db_job_list_backups` targets ((see [postgres-tools.md](https://github.com/DFE-Digital/teacher-services-cloud/devops-scripts/makefiles/postgres-tools.md)).(#using-the-scripts-from-makefiles)).
 
 The backup names are written to the job log. Use them as the `backup-file` input of `postgres-podbased-restore-backup`. The operation scripts clean up the pod and SAS secret when they complete.
 
