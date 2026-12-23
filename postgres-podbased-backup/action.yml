@@ -29,11 +29,6 @@ inputs:
     description: Name of service, used in teams notification messages
     required: false
 
-outputs:
-  backup_filename:
-    description: Filename of the successfully created PostgreSQL backup
-    value: ${{ steps.execute_operation.outputs.backup_filename }}
-
 runs:
   using: composite
 

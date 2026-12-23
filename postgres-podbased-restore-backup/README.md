@@ -52,10 +52,6 @@ Validation runs before any Azure login, and fails the job with an error annotati
 - `backup-file` - starts with a letter or digit, contains only letters, digits, `.`, `_` or `-`, is at most 100 characters, and ends in `.gz`.
 - `destination-database` and `destination-server` - may be empty (the standard restore is used); when set, 1 to 63 characters, lowercase letters, digits or `-`, starting and ending with a letter or digit.
 
-`backup-file` is currently only validated and logged; the action does not pass it to `make`, so the Makefile target must obtain the file name some other way (for example `RESTORE_FILE`).
-
-An empty `backup-file` still fails validation.
-
 ## Outputs
 
 None.

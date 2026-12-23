@@ -38,7 +38,7 @@ The action performs the Azure login itself, so no preceding login step is needed
 
 ## Outputs
 
-- `backup_filename` - Declared as the filename of the created backup. The action does not currently set this value, because it references a step id (`execute_operation`) that does not exist in the action.
+None.
 
 ## Example
 
