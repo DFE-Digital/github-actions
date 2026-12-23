@@ -64,4 +64,4 @@ runs:
         title: Postgres List Backups Failed
         service: ${{ inputs.service }}
         message: |
-          ${{ inputs.environment }} deployment job failed
+          The PostgreSQL list backups of ${{ inputs.environment }} has failed
