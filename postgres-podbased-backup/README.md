@@ -38,7 +38,7 @@ The action performs the Azure login itself, so no preceding login step is needed
 
 ## Outputs
 
-None.
+- `backup_filename` - Filename of the successfully created PostgreSQL backup.
 
 ## Example
 
