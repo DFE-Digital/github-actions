@@ -29,6 +29,14 @@ inputs:
   github-token:
     description: Default Github token retrieved via secrets.GITHUB_TOKEN or PAT with permission to the repository (Required)
     required: false
+  temp-route:
+    description: Temporary route to use for maintenance mode. Allows for testing. Don't enable for lockdown.
+    required: false
+    default: 'true'
+  stop-service:
+    description: Whether to stop the service during maintenance mode. Used for lockdown situations.
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -69,11 +77,15 @@ runs:
       run: make ci ${{ inputs.environment }} maintenance-fail-over
       env:
         MAINTENANCE_IMAGE_TAG: ${{steps.build-image.outputs.tag}}
+        TEMP_ROUTE: ${{ inputs.temp-route }}
+        STOP_SERVICE: ${{ inputs.stop-service }}
 
     - name: Disable maintenance mode
       if: inputs.mode == 'disable'
       shell: bash
       run: make ci ${{ inputs.environment }} disable-maintenance
+      env:
+        STOP_SERVICE: ${{ inputs.stop-service }}
 
     - name: Maintenance Summary
       if: success()
@@ -83,7 +95,7 @@ runs:
         echo 'MAINTENANCE PAGE ${{ inputs.mode }}d!' >> $GITHUB_STEP_SUMMARY
         echo 'ENV: ${{ inputs.environment }}' >> $GITHUB_STEP_SUMMARY
         echo "AT : ${NOW}" >> $GITHUB_STEP_SUMMARY
-        if [[ "${{ inputs.mode }}" == "enable" ]]; then
+        if [[ "${{ inputs.mode }}" == "enable" && "${{ inputs.temp-route }}" == "true" ]]; then
           TEMP_URLS=$(awk '/name:.*cloud/ {print $2}' ./maintenance_page/manifests/${{ inputs.environment }}/ingress_temp*.yml)
           echo 'TEMP URLS:' >> $GITHUB_STEP_SUMMARY
           echo "${TEMP_URLS}" >> $GITHUB_STEP_SUMMARY
