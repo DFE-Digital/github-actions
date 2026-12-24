@@ -11,12 +11,21 @@ OUTPUT_FILE="./.github/dependabot.yml"
 
 # Optional: write header if needed
 cat <<EOF >> "$OUTPUT_FILE"
+# To get started with Dependabot version updates, you'll need to specify which
+# package ecosystems to update and where the package manifests are located.
+# Please see the documentation for all configuration options:
+# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
+
 version: 2
 updates:
-  - package-ecosystem: "github-actions"
+  - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
     commit-message:
       prefix: "Dependabot (repo and reusable workflows): "
     labels:
@@ -36,10 +45,14 @@ for dir in "$ROOT_DIR"/*/; do
 
     # Append template block
     cat <<EOF >> "$OUTPUT_FILE"
-  - package-ecosystem: "github-actions"
+  - package-ecosystem: github-actions
     directory: "/$dir_name"
     schedule:
       interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
     commit-message:
       prefix: "Dependabot ($dir_name): "
     labels:
